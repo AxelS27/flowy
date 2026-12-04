@@ -27,13 +27,13 @@ const SAMPLE_RATE = 16000;
  * lower fundamentals and upper harmonics animate the outer bars.
  */
 const VOICE_BANDS: ReadonlyArray<readonly [number, number]> = [
-  [1, 2],   // 125–250 Hz (low fundamental)
-  [3, 5],   // 375–625 Hz (warmth)
-  [6, 9],   // 750–1125 Hz (vowel formant 1)
-  [10, 14], // 1250–1750 Hz (center speech energy)
-  [15, 19], // 1875–2375 Hz (vowel formant 2)
-  [20, 25], // 2500–3125 Hz (consonant clarity)
-  [26, 32], // 3250–4000 Hz (air / sibilants)
+  [1, 2],   // 125-250 Hz (low fundamental)
+  [3, 5],   // 375-625 Hz (warmth)
+  [6, 9],   // 750-1125 Hz (vowel formant 1)
+  [10, 14], // 1250-1750 Hz (center speech energy)
+  [15, 19], // 1875-2375 Hz (vowel formant 2)
+  [20, 25], // 2500-3125 Hz (consonant clarity)
+  [26, 32], // 3250-4000 Hz (air / sibilants)
 ];
 
 const BAND_WEIGHTS = [0.78, 0.9, 0.98, 1.0, 0.98, 0.9, 0.78];

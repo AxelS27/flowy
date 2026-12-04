@@ -97,13 +97,11 @@ export const LandingPage: FC<LandingPageProps> = ({
                 disabled={isThinking}
                 className={[
                   "inline-flex items-center gap-2.5 rounded-2xl border-2 px-4 py-2.5 text-xs sm:text-sm font-black transition-all active:translate-y-0.5",
-                  isListening
-                    ? "border-strawberry-dark bg-strawberry text-white shadow-[0_3px_0_#E03B6B] animate-pulse"
-                    : isPaused
-                      ? "border-strawberry-dark bg-strawberry text-white shadow-[0_3px_0_#E03B6B]"
-                      : isThinking
-                        ? "border-grape-dark/30 bg-grape-light text-purple-900 cursor-wait"
-                        : "border-grape-dark/40 bg-grape text-white shadow-[0_3px_0_#9333EA] hover:brightness-105",
+                  isSessionActive
+                    ? "border-strawberry-dark bg-strawberry text-white shadow-[0_3px_0_#E03B6B]"
+                    : isThinking
+                      ? "border-grape-dark/30 bg-grape-light text-purple-900 cursor-wait"
+                      : "border-grape-dark/40 bg-grape text-white shadow-[0_3px_0_#9333EA] hover:brightness-105",
                 ].join(" ")}
               >
                 {isThinking ? (
@@ -115,11 +113,11 @@ export const LandingPage: FC<LandingPageProps> = ({
                 )}
                 <span>
                   {isListening
-                    ? "Listening… Click to run"
+                    ? "Listening..."
                     : isPaused
-                      ? "Paused · speak to continue"
+                      ? "Paused"
                       : isThinking
-                        ? "Matching routine..."
+                        ? "Matching..."
                         : "Talk to Flowy"}
                 </span>
               </button>
@@ -138,28 +136,24 @@ export const LandingPage: FC<LandingPageProps> = ({
             </div>
 
             {isSessionActive && (
-              <div className="mt-3 w-full max-w-md flex items-center gap-3 rounded-2xl border-2 border-cream-border bg-white/85 px-3.5 py-2 text-xs font-bold leading-5 shadow-sm backdrop-blur-sm">
-                <div
-                  className="flex h-6 shrink-0 items-center gap-[3px]"
-                  aria-hidden="true"
-                >
+              <div className="mt-3 w-full max-w-md flex items-center gap-2.5 text-xs font-semibold leading-5">
+                <div className="flex h-4 shrink-0 items-center gap-[2.5px]" aria-hidden="true">
                   {(audioLevels && audioLevels.length === 7 ? audioLevels : [0, 0, 0, 0, 0, 0, 0]).map((level, index) => {
-                    const barHeight = Math.round(3 + Math.max(0, Math.min(1, level)) * 17);
+                    const barHeight = Math.round(3 + Math.max(0, Math.min(1, level)) * 13);
                     return (
                       <span
                         key={index}
                         className={[
-                          "w-[3px] rounded-full transition-[height,opacity,background-color] duration-75 ease-out",
-                          isPaused ? "bg-amber-400/60" : "bg-strawberry",
+                          "w-[2.5px] rounded-full transition-[height,opacity,background-color] duration-75 ease-out",
+                          isPaused ? "bg-ink-muted/40" : "bg-strawberry",
                         ].join(" ")}
-                        style={{ height: barHeight, opacity: isPaused ? 0.55 : 0.45 + Math.min(1, level) * 0.55 }}
+                        style={{ height: barHeight, opacity: isPaused ? 0.5 : 0.45 + Math.min(1, level) * 0.55 }}
                       />
                     );
                   })}
                 </div>
-                {/* 2 lines tall, bottom-aligned: the newest words stay visible as older ones scroll off the top. */}
-                <div className="h-10 flex-1 min-w-0 flex flex-col justify-end overflow-hidden text-left">
-                  <p className="break-words">
+                <div className="min-w-0 flex-1 max-h-10 overflow-hidden text-left">
+                  <p className="truncate sm:whitespace-normal sm:line-clamp-2 break-words">
                     {finalText || interimText ? (
                       <>
                         <span className="text-ink">{finalText}</span>
@@ -167,12 +161,14 @@ export const LandingPage: FC<LandingPageProps> = ({
                         <span className="text-ink-muted">{interimText}</span>
                       </>
                     ) : (
-                      <span className="text-ink-muted">Speak your command</span>
+                      <span className="text-ink-muted">Speak your command...</span>
                     )}
                   </p>
                 </div>
                 {latencyMs != null && (
-                  <span className="shrink-0 text-ink-muted tabular-nums">~{(latencyMs / 1000).toFixed(1)} s</span>
+                  <span className="shrink-0 text-[11px] font-bold text-ink-muted tabular-nums">
+                    {(latencyMs / 1000).toFixed(1)}s
+                  </span>
                 )}
               </div>
             )}

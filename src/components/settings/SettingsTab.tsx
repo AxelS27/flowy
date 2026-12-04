@@ -370,7 +370,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({ settings, onUpdate }) => {
 
         {testingMic && !micError && (
           <p className="mt-2.5 text-xs font-bold text-mint-dark">
-            Listening locally — speak to check your microphone bars.
+            Listening locally - speak to check your microphone bars.
           </p>
         )}
         {micError && (
