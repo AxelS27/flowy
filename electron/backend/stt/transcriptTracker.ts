@@ -30,10 +30,13 @@ export class TranscriptTracker {
   }
 
   applyTranscript(e: TranscriptEvent, receivedAtMs: number): void {
-    const latency = receivedAtMs - (this.audioStartWallMs + (e.start + e.duration) * 1000);
-    (e.isFinal ? this.finalLatencyMs : this.partialLatencyMs).push(latency);
-
     const text = e.text.trim();
+    // Empty Results (silence) carry no words, so they are not latency samples.
+    if (text) {
+      const latency = receivedAtMs - (this.audioStartWallMs + (e.start + e.duration) * 1000);
+      (e.isFinal ? this.finalLatencyMs : this.partialLatencyMs).push(latency);
+    }
+
     if (e.isFinal) {
       if (text) {
         this.finalText = this.cap(this.finalText ? `${this.finalText} ${text}` : text);
@@ -65,6 +68,8 @@ export class TranscriptTracker {
 
   onAudioProgress(audioSentSec: number): void {
     if (this.isPaused || this.lastWordEnd === null) return;
+    // lastWordEnd can come from an interim that was later retracted: never show an empty "Paused".
+    if (!this.finalText && !this.interimText) return;
     if (Math.round(audioSentSec * 1000) - Math.round(this.lastWordEnd * 1000) >= this.pauseAfterMs) {
       this.pauses.push({ startSec: this.lastWordEnd, endSec: null });
       this.isPaused = true;

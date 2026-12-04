@@ -246,24 +246,104 @@ test('stop returns final text plus trailing partial', async () => {
   assert.equal(unknown.code, 'INVALID_REQUEST');
 });
 
-test('stop while still connecting resolves with empty text and does not hang', async () => {
-  const { manager, provider, updates, start } = setup();
+test('stop while connecting waits for the connection and keeps the buffered speech', async () => {
+  const { manager, provider, updates, start, logger } = setup();
+  const { sessionId } = start();
+  const spoken = frame(100, 7);
+  manager.pushAudio(OWNER, sessionId, spoken);
+
+  const handle = provider.last;
+  handle.conn.finish = function finish() {
+    this.finished = true;
+    handle.emit(transcript('buka spotify', true, 0, 0.1));
+    return Promise.resolve();
+  };
+
+  let settled = false;
+  const pending = manager.stop(OWNER, sessionId).then((r) => {
+    settled = true;
+    return r;
+  });
+  await tick();
+  assert.equal(settled, false, 'stop must wait for the pending connect');
+
+  await handle.open();
+  const res = await pending;
+  assert.deepEqual(res, { ok: true, sessionId, text: 'buka spotify' });
+  assert.deepEqual(handle.conn.sent, [spoken]);
+  assert.equal(handle.conn.finished, true);
+  assert.equal(handle.conn.aborted, false);
+  // The flushed final arrives during the stop, as a 'stopping' update carrying the text.
+  assert.deepEqual(
+    updates.map((u) => u.state),
+    ['connecting', 'stopping', 'stopping', 'stopped'],
+  );
+  assert.equal(updates.at(-1).finalText, 'buka spotify');
+  assert.deepEqual(await manager.stop(OWNER, sessionId), res);
+  assert.equal(logger.records.length, 1);
+  assert.equal(logger.records[0].endReason, 'stop');
+});
+
+test('stop while connecting returns empty text when the connect then fails', async () => {
+  const { manager, provider, updates, start, logger } = setup();
+  const { sessionId } = start();
+  manager.pushAudio(OWNER, sessionId, frame());
+
+  const pending = manager.stop(OWNER, sessionId);
+  await provider.last.fail(new StreamingConnectError('TIMEOUT', 'Koneksi habis waktu'));
+  assert.deepEqual(await pending, { ok: true, sessionId, text: '' });
+  assert.deepEqual(
+    updates.map((u) => u.state),
+    ['connecting', 'stopping', 'stopped'],
+  );
+  assert.equal(logger.records[0].endReason, 'stop');
+});
+
+test('stop while connecting gives up after the connect timeout and closes a late connection', async () => {
+  const { manager, provider, updates, start } = setup({ limits: { CONNECT_TIMEOUT_MS: 20 } });
   const { sessionId } = start();
   manager.pushAudio(OWNER, sessionId, frame());
 
   const res = await manager.stop(OWNER, sessionId);
   assert.deepEqual(res, { ok: true, sessionId, text: '' });
-  assert.deepEqual(await manager.stop(OWNER, sessionId), res);
   assert.deepEqual(
     updates.map((u) => u.state),
     ['connecting', 'stopping', 'stopped'],
   );
 
-  // A connection that opens after the stop is closed straight away.
+  // A connection that opens after the stop gave up is closed straight away.
   await provider.last.open();
   assert.equal(provider.last.conn.aborted, true);
   assert.equal(provider.last.conn.sent.length, 0);
   assert.equal(updates.length, 3);
+});
+
+test('latency clock starts where the audio of the first frame began, not when it arrived', async () => {
+  const { manager, provider, updates, start, clock } = setup();
+  const { sessionId } = start();
+  await provider.last.open();
+  manager.pushAudio(OWNER, sessionId, frame(100)); // arrives at t=1000, audio began at t=900
+  clock.t = 1_600;
+  provider.last.emit(transcript('buka', false, 0, 0.5));
+  // 1600 - (900 + 500) = 200; arrival-time clock would give 100.
+  assert.equal(updates.at(-1).latencyMs, 200);
+});
+
+test('emits an update each time elapsed time crosses a whole second, even in silence', async () => {
+  const { manager, provider, updates, start } = setup();
+  const { sessionId } = start();
+  await provider.last.open();
+  const base = updates.length;
+  for (let i = 0; i < 9; i++) manager.pushAudio(OWNER, sessionId, frame());
+  assert.equal(updates.length, base);
+  manager.pushAudio(OWNER, sessionId, frame());
+  assert.equal(updates.length, base + 1);
+  assert.deepEqual([updates.at(-1).state, updates.at(-1).elapsedMs], ['listening', 1000]);
+  for (let i = 0; i < 9; i++) manager.pushAudio(OWNER, sessionId, frame());
+  assert.equal(updates.length, base + 1);
+  manager.pushAudio(OWNER, sessionId, frame());
+  assert.equal(updates.length, base + 2);
+  assert.equal(updates.at(-1).elapsedMs, 2000);
 });
 
 test('provider error keeps text and ends session', async () => {
@@ -389,10 +469,45 @@ test('logger writes one JSONL record without transcript by default and with it w
     assert.equal(rec.durationMs, 2_050);
     assert.equal(rec.keytermCount, 11);
     assert.deepEqual(rec.pauses, [{ startSec: 0.5, endSec: null }]);
-    assert.deepEqual(rec.finalLatencyMs, [550]);
+    // Audio clock starts 100 ms (one frame) before the first frame arrived at t=1000.
+    assert.deepEqual(rec.finalLatencyMs, [650]);
+    assert.equal('errorCode' in rec, false);
+    assert.equal('errorMessage' in rec, false);
     if (includeTranscript) assert.equal(rec.transcript, 'buka spotify');
     else assert.equal('transcript' in rec, false);
   }
+});
+
+test('error sessions log errorCode and errorMessage', async () => {
+  const { manager, provider, start, logger } = setup();
+  const { sessionId } = start();
+  await provider.last.open();
+  manager.pushAudio(OWNER, sessionId, frame());
+  provider.last.emit({ type: 'error', code: 'CONNECTION_LOST', message: 'Koneksi Deepgram terputus (1011 NET-0001).' });
+  await logger.drain();
+
+  const rec = JSON.parse(fs.readFileSync(logger.filePath, 'utf8').trim());
+  assert.equal(rec.endReason, 'error');
+  assert.equal(rec.errorCode, 'CONNECTION_LOST');
+  assert.equal(rec.errorMessage, 'Koneksi Deepgram terputus (1011 NET-0001).');
+
+  const b = setup();
+  b.start();
+  await b.provider.last.fail(new StreamingConnectError('PROVIDER_ERROR', 'Koneksi Deepgram gagal (HTTP 400): bad keyterm', 400));
+  await b.logger.drain();
+  const rec2 = JSON.parse(fs.readFileSync(b.logger.filePath, 'utf8').trim());
+  assert.equal(rec2.errorCode, 'PROVIDER_ERROR');
+  assert.match(rec2.errorMessage, /HTTP 400/);
+});
+
+test('logger writes error fields only for error records', async () => {
+  const logger = new SttSessionLogger(tmpLogPath());
+  await logger.append({ sessionId: 'a', endReason: 'stop', errorCode: 'OFFLINE', errorMessage: 'x' });
+  await logger.append({ sessionId: 'b', endReason: 'error', errorCode: 'OFFLINE', errorMessage: 'x' });
+  const [a, b] = fs.readFileSync(logger.filePath, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal('errorCode' in a, false);
+  assert.equal('errorMessage' in a, false);
+  assert.deepEqual([b.errorCode, b.errorMessage], ['OFFLINE', 'x']);
 });
 
 test('logger swallows write errors', async () => {

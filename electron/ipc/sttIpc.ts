@@ -24,8 +24,9 @@ function attachRendererLifecycleCleanup(sender: WebContents, onRendererGone: (re
     observedRenderers.delete(rendererId);
   });
 
-  sender.on("did-start-navigation", (_event, _url, _isInPlace, isMainFrame) => {
-    if (isMainFrame) {
+  sender.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
+    // In-place navigation (hash change, pushState) keeps the page alive: keep the session.
+    if (isMainFrame && !isInPlace) {
       onRendererGone(rendererId);
     }
   });

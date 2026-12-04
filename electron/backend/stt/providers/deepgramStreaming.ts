@@ -1,6 +1,6 @@
 import WebSocket from "ws";
 import type { StreamingProviderEvent, SttWord } from "../streamTypes";
-import type { SttErrorCode } from "../types";
+import { STT_LIMITS, type SttErrorCode } from "../types";
 
 export interface StreamingConnectOptions {
   language: string;
@@ -36,12 +36,19 @@ export class StreamingConnectError extends Error {
 
 const DEEPGRAM_LISTEN_URL = "wss://api.deepgram.com/v1/listen";
 const DEFAULT_DEEPGRAM_MODEL = "nova-3";
-const CONNECT_TIMEOUT_MS = 10_000;
+const CONNECT_TIMEOUT_MS = STT_LIMITS.CONNECT_TIMEOUT_MS;
 
+/**
+ * Nova-3 takes `keyterm=<term>`; older models (e.g. the nova-2 fallback) reject it and take
+ * `keywords=<term>:<boost>` instead.
+ */
 export function buildDeepgramListenUrl(
-  opts: StreamingConnectOptions & { model: string },
+  opts: StreamingConnectOptions & { model: string; baseUrl?: string },
 ): string {
   const enc = encodeURIComponent;
+  const termParams = opts.model.startsWith("nova-3")
+    ? opts.keyterms.map((term) => `keyterm=${enc(term)}`)
+    : opts.keyterms.map((term) => `keywords=${enc(term)}:2`);
   const params = [
     `model=${enc(opts.model)}`,
     `language=${enc(opts.language)}`,
@@ -52,9 +59,9 @@ export function buildDeepgramListenUrl(
     "smart_format=true",
     "vad_events=true",
     "utterance_end_ms=1000",
-    ...opts.keyterms.map((term) => `keyterm=${enc(term)}`),
+    ...termParams,
   ];
-  return `${DEEPGRAM_LISTEN_URL}?${params.join("&")}`;
+  return `${opts.baseUrl ?? DEEPGRAM_LISTEN_URL}?${params.join("&")}`;
 }
 
 export function parseDeepgramMessage(raw: string): StreamingProviderEvent | null {
@@ -144,12 +151,25 @@ export function describeSocketDrop(err: unknown): string {
   return detail ? `Koneksi Deepgram terputus: ${detail}` : "Koneksi Deepgram terputus.";
 }
 
+/**
+ * Message for an unexpected close after the connection opened. Deepgram puts its error id
+ * (e.g. DATA-0000, NET-0001) in the close reason.
+ */
+export function describeSocketClose(code?: number, reason?: Buffer | string): string {
+  const reasonText = (Buffer.isBuffer(reason) ? reason.toString("utf8") : reason ?? "").trim();
+  const detail = [code, reasonText].filter(Boolean).join(" ");
+  return detail ? `Koneksi Deepgram terputus (${detail}).` : "Koneksi Deepgram terputus.";
+}
+
 export class DeepgramStreamingProvider implements StreamingSttProvider {
   readonly name = "deepgram";
   private readonly apiKey: string;
   private readonly model: string;
+  private readonly listenUrl?: string;
 
-  constructor(env: { apiKey?: string; model?: string } = {}) {
+  /** `listenUrl` overrides the Deepgram endpoint; tests use it to point at a local server. */
+  constructor(env: { apiKey?: string; model?: string; listenUrl?: string } = {}) {
+    this.listenUrl = env.listenUrl;
     this.apiKey = (env.apiKey ?? process.env.FLOWY_DEEPGRAM_API_KEY ?? "").trim();
     this.model =
       (env.model ?? process.env.FLOWY_DEEPGRAM_MODEL ?? "").trim() || DEFAULT_DEEPGRAM_MODEL;
@@ -168,7 +188,7 @@ export class DeepgramStreamingProvider implements StreamingSttProvider {
         new StreamingConnectError("NOT_CONFIGURED", "FLOWY_DEEPGRAM_API_KEY belum diatur."),
       );
     }
-    const url = buildDeepgramListenUrl({ ...opts, model: this.model });
+    const url = buildDeepgramListenUrl({ ...opts, model: this.model, baseUrl: this.listenUrl });
 
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(url, {
@@ -222,7 +242,7 @@ export class DeepgramStreamingProvider implements StreamingSttProvider {
           return;
         }
         if (!finishing && !aborted) {
-          onEvent({ type: "error", code: "PROVIDER_ERROR", message: describeSocketDrop(err) });
+          onEvent({ type: "error", code: "CONNECTION_LOST", message: describeSocketDrop(err) });
         }
       });
 
@@ -232,7 +252,7 @@ export class DeepgramStreamingProvider implements StreamingSttProvider {
         if (event) onEvent(event);
       });
 
-      ws.on("close", () => {
+      ws.on("close", (closeCode: number, closeReason: Buffer) => {
         if (closed) return;
         closed = true;
         if (!opened) {
@@ -242,8 +262,8 @@ export class DeepgramStreamingProvider implements StreamingSttProvider {
         if (!finishing && !aborted) {
           onEvent({
             type: "error",
-            code: "PROVIDER_ERROR",
-            message: "Koneksi Deepgram terputus.",
+            code: "CONNECTION_LOST",
+            message: describeSocketClose(closeCode, closeReason),
           });
         }
         if (!aborted) onEvent({ type: "closed" });

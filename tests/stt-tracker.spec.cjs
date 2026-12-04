@@ -103,3 +103,28 @@ test('repeated audio progress while paused keeps a single pause entry', () => {
   assert.equal(tr.paused, true);
   assert.equal(tr.metrics().pauses.length, 1);
 });
+
+test('does not pause on a retracted interim with no text on screen', () => {
+  const tr = make();
+  tr.applyTranscript(t('halo', false, 0.5, 0.7, [{ word: 'halo', start: 0.5, end: 1.2 }]), 0);
+  tr.applyTranscript(t('', false, 0.5, 1.0), 0);
+  tr.onAudioProgress(3.5);
+  assert.equal(tr.paused, false);
+  assert.deepEqual(tr.metrics().pauses, []);
+
+  // Once real text is on screen again, silence pauses as usual.
+  tr.applyTranscript(t('halo', true, 3.0, 0.6, [{ word: 'halo', start: 3.0, end: 3.6 }]), 0);
+  tr.onAudioProgress(5.6);
+  assert.equal(tr.paused, true);
+});
+
+test('empty Results add no latency samples', () => {
+  const tr = make({ audioStartWallMs: 0 });
+  tr.applyTranscript(t('', false, 0, 1), 5000);
+  tr.applyTranscript(t('   ', true, 0, 1), 5000);
+  assert.deepEqual(tr.metrics().partialLatencyMs, []);
+  assert.deepEqual(tr.metrics().finalLatencyMs, []);
+  assert.equal(tr.snapshot().latencyMs, null);
+  tr.applyTranscript(t('a', false, 0, 1), 1300);
+  assert.deepEqual(tr.metrics().partialLatencyMs, [300]);
+});

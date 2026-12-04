@@ -5,6 +5,7 @@ export const STT_LIMITS = {
   MAX_FRAME_BYTES: 16_000,
   PRECONNECT_BUFFER_MS: 5000,
   FLUSH_TIMEOUT_MS: 2000,
+  CONNECT_TIMEOUT_MS: 10_000,
 } as const;
 
 export type SttErrorCode =
@@ -16,6 +17,7 @@ export type SttErrorCode =
   | "OFFLINE"
   | "INVALID_RESPONSE"
   | "CANCELLED"
+  | "CONNECTION_LOST"
   | "PROVIDER_ERROR";
 
 export interface SttConfiguration {

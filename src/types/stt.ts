@@ -11,6 +11,7 @@ export type SttErrorCode =
   | "OFFLINE"
   | "INVALID_RESPONSE"
   | "CANCELLED"
+  | "CONNECTION_LOST"
   | "PROVIDER_ERROR";
 
 export interface SttConfiguration {

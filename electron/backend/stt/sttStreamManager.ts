@@ -45,6 +45,8 @@ interface Session {
   onUpdate: (u: SttStreamUpdate) => void;
   phase: Phase;
   connection: StreamingConnection | null;
+  /** Settles (never rejects) once the provider connect has opened or failed. */
+  connectSettled: Promise<void>;
   pending: Buffer[];
   pendingBytes: number;
   totalBytes: number;
@@ -117,6 +119,7 @@ export class SttStreamManager {
       onUpdate,
       phase: "connecting",
       connection: null,
+      connectSettled: Promise.resolve(),
       pending: [],
       pendingBytes: 0,
       totalBytes: 0,
@@ -136,7 +139,7 @@ export class SttStreamManager {
     } catch (err) {
       connecting = Promise.reject(err);
     }
-    connecting.then(
+    session.connectSettled = connecting.then(
       (conn) => this.onOpen(session, conn),
       (err) => this.onConnectFailed(session, err),
     );
@@ -151,7 +154,8 @@ export class SttStreamManager {
     const buf = toFrame(frame, this.limits.MAX_FRAME_BYTES);
     if (!buf) return;
 
-    const tracker = this.trackerOf(s);
+    const tracker = this.trackerOf(s, buf.length);
+    const prevSecond = Math.floor(this.elapsedMs(s) / 1000);
     s.totalBytes += buf.length;
     if (s.connection) {
       s.connection.sendAudio(buf);
@@ -166,7 +170,9 @@ export class SttStreamManager {
 
     const wasPaused = tracker.paused;
     tracker.onAudioProgress(s.totalBytes / (SAMPLE_RATE * 2));
-    if (tracker.paused !== wasPaused) this.emit(s, this.liveState(s));
+    // Also emit on each whole second so the elapsed clock keeps moving during silence.
+    const secondChanged = Math.floor(this.elapsedMs(s) / 1000) !== prevSecond;
+    if (tracker.paused !== wasPaused || secondChanged) this.emit(s, this.liveState(s));
 
     if (this.elapsedMs(s) >= this.limits.MAX_SESSION_MS) void this.finish(s, "cap");
   }
@@ -200,17 +206,27 @@ export class SttStreamManager {
   }
 
   private onOpen(s: Session, conn: StreamingConnection): void {
+    if (s.phase === "stopping" && !s.connection) {
+      // Stop arrived while connecting: send the buffered speech so runStop() can flush it.
+      s.connection = conn;
+      this.flushPending(s, conn);
+      return;
+    }
     if (s.phase !== "connecting") {
-      // Stopped, cancelled or failed while connecting: nobody wants this connection.
+      // Cancelled, failed, or stop gave up waiting for it: nobody wants this connection.
       conn.abort();
       return;
     }
     s.connection = conn;
     s.phase = "open";
+    this.flushPending(s, conn);
+    this.emit(s, this.liveState(s));
+  }
+
+  private flushPending(s: Session, conn: StreamingConnection): void {
     for (const frame of s.pending) conn.sendAudio(frame);
     s.pending = [];
     s.pendingBytes = 0;
-    this.emit(s, this.liveState(s));
   }
 
   private onConnectFailed(s: Session, err: unknown): void {
@@ -258,11 +274,19 @@ export class SttStreamManager {
   }
 
   private async runStop(s: Session, reason: "stop" | "cap"): Promise<SttStreamStopResponse> {
-    const conn = s.connection;
+    const wasConnecting = s.phase === "connecting";
     s.phase = "stopping";
-    s.pending = [];
     this.emit(s, "stopping");
-    if (conn) {
+    if (wasConnecting) {
+      // Keep the buffered speech: wait for the connect (bounded by what is left of the connect
+      // timeout); onOpen() then sends it. If the connect fails, the text stays empty as before.
+      // A connection that opens after the wait gave up finds the session ended and is aborted.
+      await this.waitForConnect(s);
+    }
+    s.pending = [];
+    s.pendingBytes = 0;
+    const conn = s.connection;
+    if (conn && s.phase === "stopping") {
       try {
         await conn.finish(this.limits.FLUSH_TIMEOUT_MS);
       } catch {
@@ -276,6 +300,19 @@ export class SttStreamManager {
       this.log(s, reason);
     }
     return { ok: true, sessionId: s.id, text };
+  }
+
+  private async waitForConnect(s: Session): Promise<void> {
+    const remainingMs = Math.max(0, this.limits.CONNECT_TIMEOUT_MS - (this.now() - s.startedAtMs));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, remainingMs);
+    });
+    try {
+      await Promise.race([s.connectSettled, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private fail(s: Session, code: SttErrorCode, error: string): void {
@@ -293,13 +330,16 @@ export class SttStreamManager {
     this.log(s, "error");
   }
 
-  /** The tracker's audio clock starts at the first accepted frame. */
-  private trackerOf(s: Session): TranscriptTracker {
+  /**
+   * The tracker's audio clock starts where the first accepted frame's audio began: the frame
+   * arrives once it is complete, so its audio started firstFrameBytes / BYTES_PER_MS earlier.
+   */
+  private trackerOf(s: Session, firstFrameBytes = 0): TranscriptTracker {
     if (!s.tracker) {
       s.tracker = new TranscriptTracker({
         pauseAfterMs: this.limits.PAUSE_AFTER_MS,
         maxChars: this.limits.MAX_TRANSCRIPT_CHARS,
-        audioStartWallMs: this.now(),
+        audioStartWallMs: this.now() - firstFrameBytes / BYTES_PER_MS,
       });
     }
     return s.tracker;
@@ -345,6 +385,9 @@ export class SttStreamManager {
       keytermCount: s.keytermCount,
       ...metrics,
       transcript: s.tracker?.finalizeText() ?? "",
+      ...(endReason === "error" && s.failure
+        ? { errorCode: s.failure.code, errorMessage: s.failure.error }
+        : {}),
     });
   }
 }

@@ -7,6 +7,7 @@ const {
   DeepgramStreamingProvider,
   mapConnectError,
   describeSocketDrop,
+  describeSocketClose,
 } = require('../dist-electron/backend/stt/providers/deepgramStreaming.js');
 
 test('buildDeepgramListenUrl includes streaming params and one keyterm per term', () => {
@@ -109,4 +110,65 @@ test('describeSocketDrop reads as a dropped connection for raw socket errors', (
   assert.ok(msg.startsWith('Koneksi Deepgram terputus'), msg);
   assert.ok(msg.includes('ECONNRESET'));
   assert.equal(describeSocketDrop(new Error('')), 'Koneksi Deepgram terputus.');
+});
+
+test('buildDeepgramListenUrl sends keyterm only for nova-3 models', () => {
+  const base = { language: 'id', sampleRate: 16000, keyterms: ['Start Work', 'Spotify'] };
+  const v3 = buildDeepgramListenUrl({ ...base, model: 'nova-3-general' });
+  assert.ok(v3.includes('keyterm=Start%20Work') && v3.includes('keyterm=Spotify'), v3);
+  assert.ok(!v3.includes('keywords='), v3);
+});
+
+test('buildDeepgramListenUrl sends keywords with boost 2 for non nova-3 models', () => {
+  const url = buildDeepgramListenUrl({
+    model: 'nova-2',
+    language: 'id',
+    sampleRate: 16000,
+    keyterms: ['Start Work', 'VS Code'],
+  });
+  assert.ok(url.includes('model=nova-2'), url);
+  assert.ok(url.includes('keywords=Start%20Work:2'), url);
+  assert.ok(url.includes('keywords=VS%20Code:2'), url);
+  assert.ok(!url.includes('keyterm='), url);
+});
+
+test('describeSocketClose includes the close code and reason', () => {
+  assert.equal(
+    describeSocketClose(1011, Buffer.from('NET-0001')),
+    'Koneksi Deepgram terputus (1011 NET-0001).',
+  );
+  assert.equal(describeSocketClose(1006, Buffer.alloc(0)), 'Koneksi Deepgram terputus (1006).');
+  assert.equal(describeSocketClose(undefined, undefined), 'Koneksi Deepgram terputus.');
+});
+
+test('an unexpected close after open is reported as CONNECTION_LOST with code and reason', async () => {
+  const { WebSocketServer } = require('ws');
+  const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+  await new Promise((resolve) => server.once('listening', resolve));
+  server.on('connection', (socket) => {
+    setTimeout(() => socket.close(1011, 'DATA-0000 no audio'), 10);
+  });
+  try {
+    const provider = new DeepgramStreamingProvider({
+      apiKey: 'test-key',
+      listenUrl: `ws://127.0.0.1:${server.address().port}/v1/listen`,
+    });
+    const events = [];
+    const closed = new Promise((resolve) => {
+      provider
+        .connect({ language: 'id', sampleRate: 16000, keyterms: [] }, (e) => {
+          events.push(e);
+          if (e.type === 'closed') resolve();
+        })
+        .catch(resolve);
+    });
+    await closed;
+    const errors = events.filter((e) => e.type === 'error');
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].code, 'CONNECTION_LOST');
+    assert.equal(errors[0].message, 'Koneksi Deepgram terputus (1011 DATA-0000 no audio).');
+  } finally {
+    for (const c of server.clients) c.terminate();
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
