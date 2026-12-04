@@ -1,5 +1,4 @@
 import { app, Menu, nativeImage, Tray } from "electron";
-import { getMainWindow, safeSend } from "./windows/windowManager";
 import { createMainWindow, resolveAppIconPath, showMainWindow } from "./windows/mainWindow";
 
 let tray: Tray | null = null;
@@ -62,13 +61,6 @@ export function createAppTray(): Tray {
       click: () => {
         createMainWindow({ showOnReady: true });
         showMainWindow();
-      },
-    },
-    {
-      label: "Talk to Flowy (Ctrl+Space)",
-      click: () => {
-        const win = getMainWindow() ?? createMainWindow({ showOnReady: false });
-        safeSend(win, "voice:wake-detected", { keyword: "tray" });
       },
     },
     { type: "separator" },
