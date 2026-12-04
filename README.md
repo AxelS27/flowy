@@ -78,4 +78,14 @@ Flowy stays quietly tucked at the top of your screen as a sleek Dynamic Island n
 
 ---
 
-*Looking for setup, architecture, or developer documentation? See [docs/README.md](docs/README.md).*
+## Documentation
+
+Want to explore how Flowy works under the hood, set up local development, or read the project specs?
+
+- **[Documentation Hub](docs/README.md)** - Full overview and end-to-end architecture map
+- **[01 - Speech-to-Text](docs/01-speech-to-text.md)** - Live voice streaming, mic selector, latency, and evaluation
+- **[02 - AI Routing](docs/02-ai-routing.md)** - Routine matching, fallback routing, and safety boundaries
+- **[03 - Action Blocks](docs/03-action-blocks.md)** - All 27 Windows action blocks and preflight rules
+- **[04 - Windows Backend](docs/04-windows-backend.md)** - Routine execution engine, native helper, settings, and auto-updater
+- **[05 - Dynamic Island](docs/05-dynamic-island.md)** - Notch states, live waveform, idle clock, and celebration overlay
+- **[Product & Academic Specs](docs/README.md#product--academic-specifications)** - PRD, course specs, and STT design docs
