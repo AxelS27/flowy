@@ -138,6 +138,12 @@ export function mapConnectError(
   return new StreamingConnectError("PROVIDER_ERROR", `Koneksi Deepgram gagal: ${detail}`);
 }
 
+/** Message for a socket error after the connection opened (e.g. "read ECONNRESET"). */
+export function describeSocketDrop(err: unknown): string {
+  const detail = err instanceof Error ? err.message : String(err ?? "");
+  return detail ? `Koneksi Deepgram terputus: ${detail}` : "Koneksi Deepgram terputus.";
+}
+
 export class DeepgramStreamingProvider implements StreamingSttProvider {
   readonly name = "deepgram";
   private readonly apiKey: string;
@@ -216,7 +222,7 @@ export class DeepgramStreamingProvider implements StreamingSttProvider {
           return;
         }
         if (!finishing && !aborted) {
-          onEvent({ type: "error", code: "PROVIDER_ERROR", message: err.message });
+          onEvent({ type: "error", code: "PROVIDER_ERROR", message: describeSocketDrop(err) });
         }
       });
 

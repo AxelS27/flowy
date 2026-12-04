@@ -6,6 +6,7 @@ const {
   parseDeepgramMessage,
   DeepgramStreamingProvider,
   mapConnectError,
+  describeSocketDrop,
 } = require('../dist-electron/backend/stt/providers/deepgramStreaming.js');
 
 test('buildDeepgramListenUrl includes streaming params and one keyterm per term', () => {
@@ -100,4 +101,12 @@ test('mapConnectError maps auth, rate limit and offline', () => {
   assert.equal(mapConnectError(undefined, 403).statusCode, 403);
   assert.equal(mapConnectError(undefined, 429).code, 'RATE_LIMITED');
   assert.equal(mapConnectError({ code: 'ENOTFOUND' }).code, 'OFFLINE');
+});
+
+test('describeSocketDrop reads as a dropped connection for raw socket errors', () => {
+  const err = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+  const msg = describeSocketDrop(err);
+  assert.ok(msg.startsWith('Koneksi Deepgram terputus'), msg);
+  assert.ok(msg.includes('ECONNRESET'));
+  assert.equal(describeSocketDrop(new Error('')), 'Koneksi Deepgram terputus.');
 });

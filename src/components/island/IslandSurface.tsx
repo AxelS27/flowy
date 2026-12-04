@@ -33,7 +33,7 @@ interface IslandSurfaceProps {
 const WAVE_HEIGHTS = [8, 15, 20, 11, 22, 14, 9];
 // The Island only gets the message text, so connection failures are recognised by wording
 // (backend messages are Indonesian: "Koneksi ... terputus/gagal").
-const CONNECTION_ERROR_PATTERN = /koneksi|terputus|connection|network|offline|timeout|batas waktu/i;
+const CONNECTION_ERROR_PATTERN = /koneksi|terputus|connection|network|offline|timeout|batas waktu|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket/i;
 
 /** "m:ss" elapsed, plus " · 0.3s" latency when known. Empty when there is nothing to show. */
 function formatLiveMeta(elapsedMs?: number, latencyMs?: number | null): string {

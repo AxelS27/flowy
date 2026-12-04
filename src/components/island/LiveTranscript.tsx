@@ -34,12 +34,13 @@ export function LiveTranscript({ finalText, interimText, mode, lines }: LiveTran
     if (!box || !text) return;
     const measure = () => setOverflowing(text.offsetHeight > box.clientHeight + 1);
     measure();
-    // The pill animates its width, which re-wraps the text without a text change.
+    // Overflow depends only on the text's height: the observer fires (before paint) whenever new
+    // words or the pill's width animation change it, so the effect need not re-run per update.
     const observer = new ResizeObserver(measure);
     observer.observe(text);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [mode, finalPart, interimPart, lines]);
+  }, [mode, lines]);
 
   // scroll: open at the end of the text.
   useLayoutEffect(() => {
