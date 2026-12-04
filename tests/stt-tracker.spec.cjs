@@ -88,3 +88,18 @@ test('caps final text', () => {
   tr.applyTranscript(t('abcdefghijklmno', true, 0, 1), 0);
   assert.equal(tr.finalizeText().length, 10);
 });
+
+test('speech-started resume does not immediately re-pause', () => {
+  const tr = pausedTracker();
+  tr.applySpeechStarted(3.9);
+  tr.onAudioProgress(4.0);
+  assert.equal(tr.paused, false);
+  assert.equal(tr.metrics().pauses.length, 1);
+});
+
+test('repeated audio progress while paused keeps a single pause entry', () => {
+  const tr = pausedTracker();
+  for (let s = 3.3; s < 5; s += 0.1) tr.onAudioProgress(s);
+  assert.equal(tr.paused, true);
+  assert.equal(tr.metrics().pauses.length, 1);
+});

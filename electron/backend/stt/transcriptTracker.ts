@@ -58,12 +58,14 @@ export class TranscriptTracker {
     if (current && this.isPaused && timestampSec > current.startSec) {
       current.endSec = timestampSec;
       this.isPaused = false;
+      // Measure the next silence window from the resume point, not the stale last word.
+      this.lastWordEnd = Math.max(this.lastWordEnd ?? timestampSec, timestampSec);
     }
   }
 
   onAudioProgress(audioSentSec: number): void {
     if (this.isPaused || this.lastWordEnd === null) return;
-    if (audioSentSec - this.lastWordEnd >= this.pauseAfterMs / 1000) {
+    if (Math.round(audioSentSec * 1000) - Math.round(this.lastWordEnd * 1000) >= this.pauseAfterMs) {
       this.pauses.push({ startSec: this.lastWordEnd, endSec: null });
       this.isPaused = true;
     }
