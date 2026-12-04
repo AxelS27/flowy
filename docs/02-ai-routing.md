@@ -73,15 +73,22 @@ No match, malformed output, unknown IDs, provider errors, and cancellation execu
 
 ## Architecture
 
-```text
-WorkspaceChat (renderer)
-  -> context-isolated preload: ai:configuration / ai:route / ai:cancel
-  -> trusted main-window IPC
-  -> router validation and lifecycle
-  -> Gemini REST adapter
-  -> strict decision + routine-ID allowlist validation
-  -> renderer confirmation
-  -> existing showIsland -> DynamicIsland -> ExecutionEngine
+```mermaid
+flowchart TD
+    IN["MainAppView (Final Transcript + Enabled Routine Metadata)"]
+    PRE["Context-Isolated Preload\nai:configuration / ai:route / ai:cancel"]
+    IPC["Trusted Main-Window IPC (electron/ipc/aiIpc.ts)"]
+    RTR["Router Validation & Lifecycle (electron/backend/ai/router.ts)"]
+    GEM["Gemini REST Adapter (gemini-2.5-flash)"]
+    GRQ["Groq Fallback Adapter (on rate limit / busy)"]
+    VAL["Strict JSON Schema & Routine-ID Allowlist Check"]
+    OUT["Renderer: Match -> DynamicIsland -> ExecutionEngine\nAmbiguous -> Candidate Picker | No Match -> Safe Message"]
+
+    IN --> PRE --> IPC --> RTR --> GEM
+    GEM -- "Busy / 429" --> GRQ
+    GEM --> VAL
+    GRQ --> VAL
+    VAL --> OUT
 ```
 
 Source responsibilities:

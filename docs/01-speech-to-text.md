@@ -64,14 +64,21 @@ Limits: `PAUSE_AFTER_MS = 2000`, `MAX_SESSION_MS = 300000` (5 min), `MAX_TRANSCR
 
 ## Architecture
 
-```text
-Mic -> renderer: StreamingAudioCapture (AudioWorklet -> 16 kHz mono PCM16, ~100 ms frames)
-    -> preload -> IPC "stt:stream:audio" (ArrayBuffer, fire-and-forget)
-    -> main: SttStreamManager (one session per renderer) -> DeepgramStreamingProvider (WebSocket)
-    <- Deepgram Results / SpeechStarted / UtteranceEnd
-    <- main computes transcript state + latency + pause state
-    <- IPC event "stt:stream:update" to the owning renderer
-renderer: MainAppView -> Island (via island:sync) + landing "Talk to Flowy" show final + faded partial text
+```mermaid
+flowchart TD
+    MIC["Microphone Input"]
+    CAP["Renderer: StreamingAudioCapture\nAudioWorklet (16 kHz PCM16, 100 ms frames) + 7-band FFT"]
+    IPC_A["Preload -> IPC stt:stream:audio (ArrayBuffer)"]
+    IPC_L["Preload -> IPC island:audio-levels (7 floats, 0 IPC on silence)"]
+    MGR["Main: SttStreamManager + TranscriptTracker\nState machine, latency median, 2s auto-pause"]
+    DG["DeepgramStreamingProvider (WebSocket Nova-3)"]
+    IPC_U["IPC stt:stream:update -> MainAppView"]
+    UI["Dynamic Island & Landing Page\nLive final + interim transcript & waveform"]
+
+    MIC --> CAP
+    CAP --> IPC_A --> MGR --> DG
+    DG --> MGR --> IPC_U --> UI
+    CAP --> IPC_L --> UI
 ```
 
 Audio is 16 kHz, mono, PCM16 little-endian (`encoding=linear16`), in frames of about 100 ms (3,200 bytes). Audio keeps streaming during a pause, so the socket does not idle out and resuming has no reconnect delay.

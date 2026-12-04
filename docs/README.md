@@ -6,29 +6,15 @@ Welcome to the technical documentation for **Flowy Desktop** (v1.0.2), a Windows
 
 Every voice command in Flowy follows a five-stage pipeline:
 
-```text
-[1. Speech-to-Text]     Mic (AudioWorklet 16 kHz PCM16 + 7-band FFT)
-                        -> Deepgram WebSocket (Nova-3, language=id)
-                        -> Live transcript + pause/resume + latency metrics
-         |
-         v
-[2. AI Routing]         Final transcript + enabled routine summaries
-                        -> Gemini (gemini-2.5-flash) with Groq fallback
-                        -> Strict allowlist validation (match / ambiguous / no_match)
-         |
-         v
-[3. Action Blocks]      27 everyday Windows blocks (Audio, Apps, Web, Files,
-                        Clipboard, Timing, Computer, PowerShell) + preflight safety
-         |
-         v
-[4. Windows Backend]    ExecutionEngine (single-run, AbortSignal, idempotency)
-                        -> Electron/Node APIs + Flowy.Windows.exe native helper
-                        -> Settings persistence & GitHub Releases auto-updater
-         |
-         v
-[5. Dynamic Island]     Always-on-top / desktop-only OLED notch overlay
-                        -> Real-time mic waveform, smooth pause, idle clock
-                        -> Pre-warmed 3.0s green edge glow synced with fanfare.wav
+```mermaid
+flowchart TD
+    STT["1. Speech-to-Text\nMic AudioWorklet (16 kHz PCM16 + 7-band FFT)\nDeepgram WebSocket (Nova-3, language=id)"]
+    AI["2. AI Routing\nGemini (gemini-2.5-flash) + Groq fallback\nStrict allowlist validation (match / ambiguous / no_match)"]
+    BLK["3. Action Blocks\n27 Windows blocks (Audio, Apps, Web, Files, Clipboard, System)\nPreflight safety & confirmation checks"]
+    BE["4. Windows Backend\nExecutionEngine (single-run, AbortSignal, idempotency)\nElectron/Node APIs + Flowy.Windows.exe + Settings & Updater"]
+    UI["5. Dynamic Island\nReal-time mic waveform, smooth pause, idle clock\nPre-warmed 3.0s green glow synced with fanfare.wav"]
+
+    STT --> AI --> BLK --> BE --> UI
 ```
 
 ## Architecture Guides (Read in Order)

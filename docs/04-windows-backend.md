@@ -6,17 +6,21 @@
 
 Flowy is a local desktop utility with no local HTTP server or privileged background service. Electron main owns routine execution, speech streaming, AI routing, settings persistence, and auto-updates; renderers only submit structured requests and display progress.
 
-```text
-MainAppView / Dynamic Island (renderer)
-  -> context-isolated preload (electron/preload.ts)
-  -> trusted IPC (electron/ipc/)
-  -> ExecutionEngine (electron/backend/engine.ts)
-      -> validate + prepare the entire routine
-      -> run blocks sequentially with AbortSignal
-      -> category action handlers
-          -> Electron APIs / Node filesystem
-          -> Flowy.Windows.exe for native Windows integration
-          -> PowerShell only for explicit user scripts
+```mermaid
+flowchart TD
+    UI["MainAppView / Dynamic Island (Renderer)"]
+    PRE["Context-Isolated Preload (electron/preload.ts)"]
+    IPC["Trusted IPC (electron/ipc/)"]
+    ENG["ExecutionEngine (electron/backend/engine.ts)\nPreflight validate & prepare, sequential run with AbortSignal"]
+    HDL["Category Action Handlers (electron/backend/actions/)"]
+    NODE["Electron APIs & Node Filesystem"]
+    NAT["Flowy.Windows.exe (Core Audio, UIA, File Move)"]
+    PS["PowerShell (Explicit User Scripts Only)"]
+
+    UI --> PRE --> IPC --> ENG --> HDL
+    HDL --> NODE
+    HDL --> NAT
+    HDL --> PS
 ```
 
 ### Core Modules
@@ -38,8 +42,9 @@ Adding a block requires a stable catalog ID, a registered handler, and editor fi
 
 Live voice commands flow through the backend before reaching `ExecutionEngine`:
 
-```text
-Mic -> Deepgram Streaming STT -> AI Router (Gemini + Groq fallback) -> Routine Selection -> ExecutionEngine
+```mermaid
+flowchart LR
+    M["Mic"] --> S["Deepgram Streaming STT"] --> A["AI Router (Gemini + Groq)"] --> R["Routine Selection"] --> E["ExecutionEngine"]
 ```
 
 Electron main sends only enabled routine IDs, names, descriptions, categories, and step titles to the AI router. It validates structured output against the submitted ID allowlist, and the renderer rechecks the enabled routine before executing. Ambiguous, unmatched, invalid, and failed requests have no side effects.
