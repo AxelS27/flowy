@@ -16,7 +16,13 @@ Voice input only produces text. When you press Stop, the text goes to the existi
 
 Never put the key in a `VITE_*` variable, renderer code, git, or screenshots. Restart Flowy after changing variables.
 
-PowerShell, current terminal only:
+Easiest for local development: copy `.env.example` to `.env` in the project root and paste your keys there. Voice commands also need `FLOWY_GEMINI_API_KEY`, because the router matches the spoken text to a routine. `.env` is gitignored but bundled into release installers, so don't keep real keys in it for a published build.
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Or set them for the current terminal only. PowerShell:
 
 ```powershell
 $env:FLOWY_DEEPGRAM_API_KEY = "paste-your-key-here"
