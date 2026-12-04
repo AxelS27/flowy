@@ -1,8 +1,19 @@
-import { BrowserWindow } from "electron";
+import { app, BrowserWindow } from "electron";
+import { existsSync } from "node:fs";
 import path from "path";
 import { closeCelebrationWindow } from "./celebrationWindow";
 import { getMainWindow, setMainWindow, getIslandWindow, isDev, restrictRendererNavigation, safeSend } from "./windowManager";
 import { isAppQuitting } from "../tray";
+
+export function resolveAppIconPath(): string | undefined {
+  const candidates = [
+    path.join(app.getAppPath(), "dist", "icon.png"),
+    path.join(app.getAppPath(), "public", "icon.png"),
+    path.join(process.cwd(), "public", "icon.png"),
+    path.join(process.cwd(), "build", "icon.png"),
+  ];
+  return candidates.find((p) => existsSync(p));
+}
 
 export interface CreateMainWindowOptions {
   showOnReady?: boolean;
@@ -36,6 +47,7 @@ export function createMainWindow(options: CreateMainWindowOptions = {}): Browser
     resizable: false,
     frame: false,
     backgroundColor: "#FAF8F5",
+    icon: resolveAppIconPath(),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, "../preload.js"),

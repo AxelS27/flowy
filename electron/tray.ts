@@ -1,6 +1,6 @@
 import { app, Menu, nativeImage, Tray } from "electron";
 import { getMainWindow, safeSend } from "./windows/windowManager";
-import { createMainWindow, showMainWindow } from "./windows/mainWindow";
+import { createMainWindow, resolveAppIconPath, showMainWindow } from "./windows/mainWindow";
 
 let tray: Tray | null = null;
 let quitting = false;
@@ -14,7 +14,14 @@ export function setAppQuitting(value: boolean): void {
 }
 
 function createFlowyTrayIcon(): Electron.NativeImage {
-  // 16x16 crisp RGBA badge (mint-green orb with soft dark border)
+  const iconPath = resolveAppIconPath();
+  if (iconPath) {
+    const img = nativeImage.createFromPath(iconPath);
+    if (!img.isEmpty()) {
+      return img.resize({ width: 16, height: 16, quality: "best" });
+    }
+  }
+  // Fallback: 16x16 crisp RGBA badge (mint-green orb with soft dark border)
   const size = 16;
   const buf = Buffer.alloc(size * size * 4);
   const cx = 7.5;

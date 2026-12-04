@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="512" height="512">
+  <defs>
+    <linearGradient id="jelly" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#C8EFAC" />
+      <stop offset="65%" stop-color="#D8EEC2" />
+      <stop offset="100%" stop-color="#F3CBDC" />
+    </linearGradient>
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.22" />
+    </filter>
+  </defs>
+
+  <!-- Authentic 2D Flowy Mascot with Santa Hat & Heart Eyes (transparent background) -->
+  <g transform="translate(8, 22) scale(1.5)" filter="url(#softShadow)">
+    <!-- Left butterfly wing -->
+    <g>
+      <path d="M42 85 C20 79 3 66 10 49 C18 30 39 43 49 71 Z" fill="#D1AFF6" stroke="#A490DD" stroke-width="2.2" />
+      <path d="M42 89 C17 86 7 100 18 114 C30 128 46 111 49 95 Z" fill="#DCC6FF" stroke="#A490DD" stroke-width="2.2" />
+      <path d="M19 52 Q25 46 33 54" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+    </g>
+
+    <!-- Right butterfly wing -->
+    <g>
+      <path d="M118 85 C140 79 157 66 150 49 C142 30 121 43 111 71 Z" fill="#D1AFF6" stroke="#A490DD" stroke-width="2.2" />
+      <path d="M118 89 C143 86 153 100 142 114 C130 128 114 111 111 95 Z" fill="#DCC6FF" stroke="#A490DD" stroke-width="2.2" />
+      <path d="M141 52 Q135 46 127 54" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+    </g>
+
+    <!-- Little tucked arms -->
+    <ellipse cx="22" cy="94" rx="16" ry="18" fill="#C4ECA9" />
+    <ellipse cx="138" cy="94" rx="16" ry="18" fill="#DCE7C9" />
+
+    <!-- Jelly body -->
+    <path d="M80 29 C114 29 138 55 138 90 C138 122 123 138 80 138 C37 138 22 122 22 90 C22 55 46 29 80 29 Z" fill="#D8B8C5" transform="translate(0 4)" />
+    <path d="M80 29 C114 29 138 55 138 90 C138 122 123 138 80 138 C37 138 22 122 22 90 C22 55 46 29 80 29 Z" fill="url(#jelly)" stroke="#B5DCAE" stroke-width="2" />
+
+    <!-- Rosy cheeks -->
+    <ellipse cx="44" cy="94" rx="9" ry="6" fill="#FFA9BD" opacity="0.88" />
+    <ellipse cx="116" cy="94" rx="9" ry="6" fill="#FFA9BD" opacity="0.88" />
+
+    <!-- Cozy Christmas Santa Hat -->
+    <g>
+      <path d="M46 36 C50 8 72 -8 98 -4 C112 -2 120 5 122 12 C110 12 102 18 104 34 Z" fill="#E11D48" stroke="#BE123C" stroke-width="2" stroke-linejoin="round" />
+      <path d="M55 29 C60 11 76 3 96 4" fill="none" stroke="#FDA4AF" stroke-width="2.8" stroke-linecap="round" opacity="0.55" />
+      <circle cx="123" cy="12" r="7.5" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6" />
+      <path d="M42 36 C42 29 58 27 80 27 C102 27 116 29 116 36 C116 42 100 41 80 41 C60 41 42 42 42 36 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6" />
+    </g>
+
+    <!-- Heart eyes (love-love expression) -->
+    <g>
+      <path
+        d="M58 90 C58 90 45 81.5 45 73.5 C45 68.5 49 65 53.2 65 C55.9 65 57.4 66.6 58 68.2 C58.6 66.6 60.1 65 62.8 65 C67 65 71 68.5 71 73.5 C71 81.5 58 90 58 90 Z"
+        fill="#F43F5E"
+        stroke="#BE123C"
+        stroke-width="1.8"
+        stroke-linejoin="round"
+      />
+      <circle cx="52.5" cy="71.5" r="2.3" fill="#FFFFFF" opacity="0.9" />
+
+      <path
+        d="M102 90 C102 90 89 81.5 89 73.5 C89 68.5 93 65 97.2 65 C99.9 65 101.4 66.6 102 68.2 C102.6 66.6 104.1 65 106.8 65 C111 65 115 68.5 115 73.5 C115 81.5 102 90 102 90 Z"
+        fill="#F43F5E"
+        stroke="#BE123C"
+        stroke-width="1.8"
+        stroke-linejoin="round"
+      />
+      <circle cx="96.5" cy="71.5" r="2.3" fill="#FFFFFF" opacity="0.9" />
+    </g>
+
+    <!-- Happy open smile -->
+    <g>
+      <path d="M71 99 Q68 91 73 90 Q77 89 80 92 Q84 89 88 90 Q93 91 89 99 Q80 111 71 99 Z" fill="#49313F" />
+      <path d="M74 104 Q80 98 86 104 Q80 109 74 104 Z" fill="#FF86A6" />
+    </g>
+  </g>
+</svg>
