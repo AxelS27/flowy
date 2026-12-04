@@ -75,6 +75,7 @@ export class StreamingAudioCapture {
     onFrame: (pcm16: ArrayBuffer) => void,
     onEnded?: () => void,
     onAudioLevels?: (levels: number[]) => void,
+    deviceId?: string,
   ): Promise<void> {
     this.stop();
     const generation = this.generation;
@@ -85,13 +86,17 @@ export class StreamingAudioCapture {
 
     let stream: MediaStream;
     try {
+      const audioConstraints: MediaTrackConstraints = {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      };
+      if (deviceId) {
+        audioConstraints.deviceId = { ideal: deviceId };
+      }
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
+        audio: audioConstraints,
         video: false,
       });
     } catch (err) {
@@ -193,4 +198,66 @@ export class StreamingAudioCapture {
       if (context.state !== "closed") void context.close().catch(() => undefined);
     }
   }
+}
+
+/**
+ * Lightweight local mic monitor for Settings -> Mic Test.
+ * Uses the exact same 7-band voice FFT as the Dynamic Island waveform, without connecting to STT.
+ * Returns a stop() cleanup function.
+ */
+export async function startMicLevelTest(
+  deviceId: string | undefined,
+  onLevels: (levels: number[]) => void,
+): Promise<() => void> {
+  if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === "undefined") {
+    throw new Error("Perangkat atau lingkungan ini tidak mendukung tes mikrofon.");
+  }
+
+  const audioConstraints: MediaTrackConstraints = {
+    channelCount: 1,
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+  };
+  if (deviceId) {
+    audioConstraints.deviceId = { ideal: deviceId };
+  }
+
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
+  } catch (err) {
+    throw new Error(mapMediaErrorMessage(err));
+  }
+
+  const context = new AudioContext({ sampleRate: SAMPLE_RATE });
+  const source = context.createMediaStreamSource(stream);
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 128;
+  analyser.smoothingTimeConstant = 0.45;
+  analyser.minDecibels = -80;
+  analyser.maxDecibels = -20;
+  const freqData = new Uint8Array(analyser.frequencyBinCount);
+  source.connect(analyser);
+  if (context.state === "suspended") await context.resume();
+
+  let rafId = 0;
+  let stopped = false;
+  const tick = () => {
+    if (stopped) return;
+    onLevels(extractVoiceBands(analyser, freqData));
+    rafId = requestAnimationFrame(tick);
+  };
+  rafId = requestAnimationFrame(tick);
+
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    cancelAnimationFrame(rafId);
+    analyser.disconnect();
+    source.disconnect();
+    for (const track of stream.getTracks()) track.stop();
+    if (context.state !== "closed") void context.close().catch(() => undefined);
+    onLevels([0, 0, 0, 0, 0, 0, 0]);
+  };
 }

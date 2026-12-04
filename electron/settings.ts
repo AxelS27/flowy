@@ -7,11 +7,13 @@ export type IslandIdleMode = "always-on-top" | "desktop-only";
 export interface AppSettings {
   islandIdleMode: IslandIdleMode;
   masterHotkey: string;
+  micDeviceId: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
   islandIdleMode: "always-on-top",
   masterHotkey: "CommandOrControl+Space",
+  micDeviceId: "",
 };
 
 function settingsPath(): string {
@@ -33,6 +35,8 @@ export function loadSettings(): AppSettings {
           typeof parsed.masterHotkey === "string" && parsed.masterHotkey.trim()
             ? parsed.masterHotkey.trim()
             : DEFAULT_SETTINGS.masterHotkey,
+        micDeviceId:
+          typeof parsed.micDeviceId === "string" ? parsed.micDeviceId.trim() : "",
       };
       return cachedSettings;
     }
@@ -48,6 +52,7 @@ export function saveSettings(next: AppSettings): AppSettings {
     islandIdleMode:
       next.islandIdleMode === "desktop-only" ? "desktop-only" : "always-on-top",
     masterHotkey: next.masterHotkey.trim() || DEFAULT_SETTINGS.masterHotkey,
+    micDeviceId: typeof next.micDeviceId === "string" ? next.micDeviceId.trim() : "",
   };
   try {
     writeFileSync(settingsPath(), JSON.stringify(cachedSettings, null, 2), "utf8");

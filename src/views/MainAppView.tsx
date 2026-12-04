@@ -79,6 +79,9 @@ export function MainAppView() {
 
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [activeScreen, setActiveScreen] = useState<AppScreen>("home");
+  const activeScreenRef = useRef<AppScreen>(activeScreen);
+  activeScreenRef.current = activeScreen;
+  const [landingAudioLevels, setLandingAudioLevels] = useState<number[]>([0, 0, 0, 0, 0, 0, 0]);
 
   // Dynamic Island & Voice State
   const [islandState, setIslandState] = useState<IslandState>("idle");
@@ -102,6 +105,7 @@ export function MainAppView() {
   const [appSettings, setAppSettings] = useState<AppSettingsData>({
     islandIdleMode: "always-on-top",
     masterHotkey: "CommandOrControl+Space",
+    micDeviceId: "",
   });
 
   useEffect(() => {
@@ -125,7 +129,13 @@ export function MainAppView() {
   const routeTranscriptRef = useRef<(transcript: string) => Promise<void>>(async () => {});
   const speech = useStreamingSpeech({
     onAutoStopped: (text) => void routeTranscriptRef.current(text),
-    onAudioLevels: (levels) => window.electronAPI?.sendIslandAudioLevels?.(levels),
+    onAudioLevels: (levels) => {
+      window.electronAPI?.sendIslandAudioLevels?.(levels);
+      if (activeScreenRef.current === "home") {
+        setLandingAudioLevels(levels);
+      }
+    },
+    deviceId: appSettings.micDeviceId,
   });
   const speechStatusRef = useRef(speech.status);
   speechStatusRef.current = speech.status;
@@ -601,6 +611,7 @@ export function MainAppView() {
             voiceCandidates={voiceCandidates}
             liveTranscript={{ finalText: speech.finalText, interimText: speech.interimText }}
             latencyMs={speech.latencyMs}
+            audioLevels={landingAudioLevels}
             masterHotkey={appSettings.masterHotkey}
             onToggleVoice={() => void startVoiceCommand("landing-button")}
             onCancelVoice={cancelVoiceCommand}

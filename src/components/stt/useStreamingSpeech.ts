@@ -22,6 +22,7 @@ export type SttStreamStatus =
 export interface UseStreamingSpeechOptions {
   onAutoStopped?: (text: string) => void;
   onAudioLevels?: (levels: number[]) => void;
+  deviceId?: string;
 }
 
 export interface UseStreamingSpeechResult {
@@ -72,6 +73,8 @@ export function useStreamingSpeech(
   onAutoStoppedRef.current = opts.onAutoStopped;
   const onAudioLevelsRef = useRef(opts.onAudioLevels);
   onAudioLevelsRef.current = opts.onAudioLevels;
+  const deviceIdRef = useRef(opts.deviceId);
+  deviceIdRef.current = opts.deviceId;
 
   const applyUpdate = useCallback((u: SttStreamUpdate) => {
     finalTextRef.current = u.finalText;
@@ -211,11 +214,16 @@ export function useStreamingSpeech(
 
       // Never rejects: resolves the start error, or null once capture runs.
       const captureStarted: Promise<unknown> = capture
-        .start(onFrame, onMicLost, (levels) => {
-          if (token === startTokenRef.current && !stopRequestedRef.current) {
-            onAudioLevelsRef.current?.(levels);
-          }
-        })
+        .start(
+          onFrame,
+          onMicLost,
+          (levels) => {
+            if (token === startTokenRef.current && !stopRequestedRef.current) {
+              onAudioLevelsRef.current?.(levels);
+            }
+          },
+          deviceIdRef.current || undefined,
+        )
         .then(
           () => null,
           (err: unknown) => err ?? new Error("Gagal memulai mikrofon."),

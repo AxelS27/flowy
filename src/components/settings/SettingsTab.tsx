@@ -1,7 +1,8 @@
-import { FC, KeyboardEvent, useEffect, useState } from "react";
-import { Check, Download, ExternalLink, Keyboard, Layers, Loader2, Monitor, RefreshCw } from "lucide-react";
+import { FC, KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { Check, Download, ExternalLink, Keyboard, Layers, Loader2, Mic, Monitor, RefreshCw, Square } from "lucide-react";
 import { AppSettingsData, IslandIdleMode, UpdaterStatusData } from "../../types/electron";
 import { sound } from "../../utils/soundEffects";
+import { startMicLevelTest } from "../stt/StreamingAudioCapture";
 
 interface SettingsTabProps {
   settings: AppSettingsData;
@@ -42,6 +43,70 @@ export const SettingsTab: FC<SettingsTabProps> = ({ settings, onUpdate }) => {
   const [recordingKey, setRecordingKey] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(null);
   const [updater, setUpdater] = useState<UpdaterStatusData | null>(null);
+  const [micDevices, setMicDevices] = useState<MediaDeviceInfo[]>([]);
+  const [testingMic, setTestingMic] = useState(false);
+  const [micLevels, setMicLevels] = useState<number[]>([0, 0, 0, 0, 0, 0, 0]);
+  const [micError, setMicError] = useState<string | null>(null);
+  const stopMicTestRef = useRef<(() => void) | null>(null);
+  const selectedMicId = settings.micDeviceId ?? "";
+
+  const refreshMicDevices = useCallback(async () => {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const inputs = devices.filter(
+        (d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications",
+      );
+      setMicDevices(inputs);
+    } catch {
+      // Ignore enumeration errors
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshMicDevices();
+    const md = navigator.mediaDevices;
+    if (!md?.addEventListener) return;
+    const onChange = () => void refreshMicDevices();
+    md.addEventListener("devicechange", onChange);
+    return () => md.removeEventListener("devicechange", onChange);
+  }, [refreshMicDevices]);
+
+  const stopMicTest = useCallback(() => {
+    stopMicTestRef.current?.();
+    stopMicTestRef.current = null;
+    setTestingMic(false);
+    setMicLevels([0, 0, 0, 0, 0, 0, 0]);
+  }, []);
+
+  const beginMicTest = useCallback(
+    async (deviceId: string) => {
+      stopMicTest();
+      setMicError(null);
+      try {
+        const stop = await startMicLevelTest(deviceId || undefined, setMicLevels);
+        stopMicTestRef.current = stop;
+        setTestingMic(true);
+        // Permission is now granted, so device labels become readable.
+        void refreshMicDevices();
+      } catch (err) {
+        setMicError(err instanceof Error ? err.message : "Could not access microphone.");
+        setTestingMic(false);
+      }
+    },
+    [stopMicTest, refreshMicDevices],
+  );
+
+  useEffect(() => () => stopMicTest(), [stopMicTest]);
+
+  const handleMicChange = async (deviceId: string) => {
+    sound.playPop(520);
+    setMicError(null);
+    await onUpdate({ micDeviceId: deviceId });
+    if (testingMic) {
+      void beginMicTest(deviceId);
+    }
+  };
 
   useEffect(() => {
     const api = window.electronAPI;
@@ -96,7 +161,7 @@ export const SettingsTab: FC<SettingsTabProps> = ({ settings, onUpdate }) => {
           <div>
             <h3 className="text-base font-black text-ink">Dynamic Island Idle Visibility</h3>
             <p className="text-xs font-semibold text-ink-muted">
-              Choose how the idle &ldquo;Flowy · Ready&rdquo; notch behaves when you aren&apos;t running a voice command.
+              Choose how the idle &ldquo;Flowy&rdquo; notch behaves when you aren&apos;t running a voice command.
             </p>
           </div>
         </div>
@@ -216,7 +281,104 @@ export const SettingsTab: FC<SettingsTabProps> = ({ settings, onUpdate }) => {
         )}
       </section>
 
-      {/* 3. App Version & Updates */}
+      {/* 3. Microphone & Live Test */}
+      <section className="rounded-3xl border-2 border-cream-border bg-white p-5 shadow-tactile-card">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-strawberry-light text-strawberry-dark">
+            <Mic size={20} />
+          </span>
+          <div className="flex-1">
+            <h3 className="text-base font-black text-ink">Microphone Input</h3>
+            <p className="text-xs font-semibold text-ink-muted">
+              Choose which microphone Flowy listens to and test your live audio level.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex flex-1 items-center gap-2 min-w-0">
+            <select
+              aria-label="Microphone device"
+              value={selectedMicId}
+              onChange={(e) => void handleMicChange(e.target.value)}
+              className="flex-1 min-w-0 rounded-2xl border-2 border-cream-border bg-cream px-3.5 py-2.5 text-xs font-extrabold text-ink outline-none transition focus:border-strawberry-dark"
+            >
+              <option value="">System Default Microphone</option>
+              {micDevices.map((device, index) => (
+                <option key={device.deviceId} value={device.deviceId}>
+                  {device.label || `Microphone ${index + 1}`}
+                </option>
+              ))}
+              {selectedMicId && !micDevices.some((d) => d.deviceId === selectedMicId) && (
+                <option value={selectedMicId}>Saved Microphone (disconnected)</option>
+              )}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop(500);
+                void refreshMicDevices();
+              }}
+              title="Refresh microphone list"
+              aria-label="Refresh microphone list"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border-2 border-cream-border bg-cream text-ink-muted transition hover:border-strawberry-dark/50 hover:text-ink"
+            >
+              <RefreshCw size={14} />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop(540);
+                if (testingMic) stopMicTest();
+                else void beginMicTest(selectedMicId);
+              }}
+              className={[
+                "inline-flex items-center gap-2 rounded-2xl border-2 px-3.5 py-2 text-xs font-black transition-all active:translate-y-0.5",
+                testingMic
+                  ? "border-strawberry-dark bg-strawberry text-white shadow-sm"
+                  : "border-cream-border bg-cream text-ink hover:border-strawberry-dark/50 hover:bg-strawberry-light/50",
+              ].join(" ")}
+            >
+              {testingMic ? <Square size={12} fill="currentColor" /> : <Mic size={14} />}
+              <span>{testingMic ? "Stop test" : "Test mic"}</span>
+            </button>
+
+            <div
+              className="flex h-9 items-center gap-1 rounded-2xl border-2 border-cream-border bg-cream px-3"
+              aria-label="Microphone live level"
+            >
+              {micLevels.map((level, index) => {
+                const barHeight = Math.round(4 + Math.max(0, Math.min(1, level)) * 18);
+                return (
+                  <span
+                    key={index}
+                    className={[
+                      "w-1 rounded-full transition-[height,background-color] duration-75 ease-out",
+                      testingMic && level > 0.05 ? "bg-strawberry" : "bg-ink-muted/30",
+                    ].join(" ")}
+                    style={{ height: barHeight }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {testingMic && !micError && (
+          <p className="mt-2.5 text-xs font-bold text-mint-dark">
+            Listening locally — speak to check your microphone bars.
+          </p>
+        )}
+        {micError && (
+          <p className="mt-2.5 text-xs font-bold text-strawberry">{micError}</p>
+        )}
+      </section>
+
+      {/* 4. App Version & Updates */}
       {window.electronAPI && (
         <section className="rounded-3xl border-2 border-cream-border bg-white p-5 shadow-tactile-card">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

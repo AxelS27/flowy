@@ -18,6 +18,7 @@ interface LandingPageProps {
   voiceMessage: string;
   liveTranscript?: { finalText: string; interimText: string };
   latencyMs?: number | null;
+  audioLevels?: number[];
   voiceCandidates: Routine[];
   masterHotkey: string;
   onToggleVoice: () => void;
@@ -37,6 +38,7 @@ export const LandingPage: FC<LandingPageProps> = ({
   voiceCandidates,
   liveTranscript,
   latencyMs,
+  audioLevels,
   onToggleVoice,
   onCancelVoice,
 }) => {
@@ -136,7 +138,25 @@ export const LandingPage: FC<LandingPageProps> = ({
             </div>
 
             {isSessionActive && (
-              <div className="mt-3 w-full max-w-md flex items-end gap-2 text-xs font-bold leading-5">
+              <div className="mt-3 w-full max-w-md flex items-center gap-3 rounded-2xl border-2 border-cream-border bg-white/85 px-3.5 py-2 text-xs font-bold leading-5 shadow-sm backdrop-blur-sm">
+                <div
+                  className="flex h-6 shrink-0 items-center gap-[3px]"
+                  aria-hidden="true"
+                >
+                  {(audioLevels && audioLevels.length === 7 ? audioLevels : [0, 0, 0, 0, 0, 0, 0]).map((level, index) => {
+                    const barHeight = Math.round(3 + Math.max(0, Math.min(1, level)) * 17);
+                    return (
+                      <span
+                        key={index}
+                        className={[
+                          "w-[3px] rounded-full transition-[height,opacity,background-color] duration-75 ease-out",
+                          isPaused ? "bg-amber-400/60" : "bg-strawberry",
+                        ].join(" ")}
+                        style={{ height: barHeight, opacity: isPaused ? 0.55 : 0.45 + Math.min(1, level) * 0.55 }}
+                      />
+                    );
+                  })}
+                </div>
                 {/* 2 lines tall, bottom-aligned: the newest words stay visible as older ones scroll off the top. */}
                 <div className="h-10 flex-1 min-w-0 flex flex-col justify-end overflow-hidden text-left">
                   <p className="break-words">

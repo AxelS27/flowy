@@ -27,6 +27,10 @@ export function registerSettingsIpc(): void {
         typeof input.masterHotkey === "string" && input.masterHotkey.trim()
           ? input.masterHotkey.trim()
           : current.masterHotkey,
+      micDeviceId:
+        typeof input.micDeviceId === "string"
+          ? input.micDeviceId.trim()
+          : current.micDeviceId,
     };
 
     if (next.masterHotkey !== current.masterHotkey) {

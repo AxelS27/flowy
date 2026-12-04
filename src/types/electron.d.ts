@@ -25,6 +25,7 @@ export type IslandIdleMode = "always-on-top" | "desktop-only";
 export interface AppSettingsData {
   islandIdleMode: IslandIdleMode;
   masterHotkey: string;
+  micDeviceId?: string;
 }
 
 export interface UpdaterStatusData {
