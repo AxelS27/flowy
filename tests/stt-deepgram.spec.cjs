@@ -5,6 +5,7 @@ const {
   buildDeepgramListenUrl,
   parseDeepgramMessage,
   DeepgramStreamingProvider,
+  mapConnectError,
 } = require('../dist-electron/backend/stt/providers/deepgramStreaming.js');
 
 test('buildDeepgramListenUrl includes streaming params and one keyterm per term', () => {
@@ -83,4 +84,20 @@ test('parseDeepgramMessage returns null for Metadata, unknown types and invalid 
 test('DeepgramStreamingProvider.isConfigured reflects the api key', () => {
   assert.equal(new DeepgramStreamingProvider({ apiKey: '' }).isConfigured(), false);
   assert.equal(new DeepgramStreamingProvider({ apiKey: 'k' }).isConfigured(), true);
+});
+
+test('mapConnectError keeps the HTTP status for unmapped codes', () => {
+  const e = mapConnectError(undefined, 400, 'bad keyterm');
+  assert.equal(e.code, 'PROVIDER_ERROR');
+  assert.equal(e.statusCode, 400);
+  assert.match(e.message, /400/);
+  assert.match(e.message, /bad keyterm/);
+  assert.doesNotMatch(e.message, /undefined/);
+});
+
+test('mapConnectError maps auth, rate limit and offline', () => {
+  assert.equal(mapConnectError(undefined, 401).code, 'AUTHENTICATION');
+  assert.equal(mapConnectError(undefined, 403).statusCode, 403);
+  assert.equal(mapConnectError(undefined, 429).code, 'RATE_LIMITED');
+  assert.equal(mapConnectError({ code: 'ENOTFOUND' }).code, 'OFFLINE');
 });

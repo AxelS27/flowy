@@ -40,6 +40,7 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(`${err.code ?? 'ERROR'}: ${err.message}`);
+  const status = err.statusCode !== undefined ? ` [HTTP ${err.statusCode}]` : '';
+  console.error(`${err.code ?? 'ERROR'}${status}: ${err.message}`);
   process.exit(1);
 });

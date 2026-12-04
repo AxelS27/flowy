@@ -27,6 +27,7 @@ export class StreamingConnectError extends Error {
   constructor(
     public readonly code: SttErrorCode,
     message: string,
+    public readonly statusCode?: number,
   ) {
     super(message);
     this.name = "StreamingConnectError";
@@ -93,17 +94,23 @@ export function parseDeepgramMessage(raw: string): StreamingProviderEvent | null
   }
 }
 
-function mapConnectError(err: unknown, statusCode?: number): StreamingConnectError {
+export function mapConnectError(
+  err: unknown,
+  statusCode?: number,
+  detailText?: string,
+): StreamingConnectError {
   if (statusCode === 401 || statusCode === 403) {
     return new StreamingConnectError(
       "AUTHENTICATION",
       "API key Deepgram tidak valid atau ditolak. Periksa FLOWY_DEEPGRAM_API_KEY.",
+      statusCode,
     );
   }
   if (statusCode === 429) {
     return new StreamingConnectError(
       "RATE_LIMITED",
       "Kuota permintaan Deepgram sedang penuh. Coba beberapa saat lagi.",
+      statusCode,
     );
   }
   const code = (err as NodeJS.ErrnoException | undefined)?.code;
@@ -117,6 +124,14 @@ function mapConnectError(err: unknown, statusCode?: number): StreamingConnectErr
     return new StreamingConnectError(
       "OFFLINE",
       "Tidak dapat terhubung ke Deepgram. Periksa koneksi internet.",
+    );
+  }
+  if (statusCode !== undefined) {
+    const extra = detailText ? `: ${detailText}` : "";
+    return new StreamingConnectError(
+      "PROVIDER_ERROR",
+      `Koneksi Deepgram gagal (HTTP ${statusCode})${extra}`,
+      statusCode,
     );
   }
   const detail = err instanceof Error ? err.message : String(err);
@@ -177,8 +192,22 @@ export class DeepgramStreamingProvider implements StreamingSttProvider {
       }, CONNECT_TIMEOUT_MS);
 
       ws.on("unexpected-response", (_req, res) => {
-        fail(mapConnectError(undefined, res.statusCode));
-        res.resume();
+        const header = res.headers["dg-error"];
+        const headerText = Array.isArray(header) ? header.join(" ") : header;
+        let body = "";
+        let reported = false;
+        const report = () => {
+          if (reported) return;
+          reported = true;
+          const detail = [headerText, body.trim().slice(0, 300)].filter(Boolean).join(" | ");
+          fail(mapConnectError(undefined, res.statusCode, detail || undefined));
+        };
+        res.on("data", (chunk: Buffer) => {
+          if (body.length < 300) body += chunk.toString();
+        });
+        res.on("end", report);
+        res.on("error", report);
+        res.on("close", report);
       });
 
       ws.on("error", (err) => {
