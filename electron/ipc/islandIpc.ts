@@ -41,6 +41,20 @@ export function registerIslandIpc() {
     }
   });
 
+  ipcMain.on("island:audio-levels", (event, levels: unknown) => {
+    if (!isTrustedSender(event) || !Array.isArray(levels) || levels.length !== 7) return;
+    const safeLevels: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      const v = levels[i];
+      if (typeof v !== "number" || !Number.isFinite(v)) return;
+      safeLevels.push(Math.max(0, Math.min(1, v)));
+    }
+    const win = getIslandWindow();
+    if (win && !win.isDestroyed()) {
+      safeSend(win, "island:audio-levels", safeLevels);
+    }
+  });
+
   ipcMain.on("island:action", (event, action: unknown) => {
     if (!isTrustedSender(event) || typeof action !== "string") return;
     safeSend(getMainWindow(), "island:action", action);

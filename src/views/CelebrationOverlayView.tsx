@@ -24,7 +24,7 @@ export function CelebrationOverlayView() {
       setVisible(true);
       timerRef.current = setTimeout(() => {
         setVisible(false);
-      }, 2400);
+      }, 3050);
     };
 
     const unsubscribe = api.onCelebrationStart(celebrate);
@@ -41,14 +41,14 @@ export function CelebrationOverlayView() {
     <div
       key={cycle}
       className="fixed inset-0 pointer-events-none overflow-hidden"
-      style={{ animation: "flowy-ambient-fade 2.3s ease-in-out forwards" }}
+      style={{ animation: "flowy-ambient-fade 3s ease-in-out forwards" }}
       aria-hidden="true"
     >
       <style>{`
         @keyframes flowy-ambient-fade {
           0% { opacity: 0; }
-          22% { opacity: 1; }
-          65% { opacity: 0.85; }
+          12% { opacity: 1; }
+          75% { opacity: 0.9; }
           100% { opacity: 0; }
         }
       `}</style>

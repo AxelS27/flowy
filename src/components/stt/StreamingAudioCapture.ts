@@ -21,10 +21,47 @@ export const MIC_DISCONNECTED_MESSAGE =
 
 const SAMPLE_RATE = 16000;
 
+/**
+ * 7 voice-focused frequency bands across a 64-bin FFT (125 Hz per bin at 16 kHz).
+ * Arranged symmetrically so core vocal formants energize the center bars while
+ * lower fundamentals and upper harmonics animate the outer bars.
+ */
+const VOICE_BANDS: ReadonlyArray<readonly [number, number]> = [
+  [1, 2],   // 125–250 Hz (low fundamental)
+  [3, 5],   // 375–625 Hz (warmth)
+  [6, 9],   // 750–1125 Hz (vowel formant 1)
+  [10, 14], // 1250–1750 Hz (center speech energy)
+  [15, 19], // 1875–2375 Hz (vowel formant 2)
+  [20, 25], // 2500–3125 Hz (consonant clarity)
+  [26, 32], // 3250–4000 Hz (air / sibilants)
+];
+
+const BAND_WEIGHTS = [0.78, 0.9, 0.98, 1.0, 0.98, 0.9, 0.78];
+const NOISE_FLOOR = 0.08;
+
+function extractVoiceBands(analyser: AnalyserNode, freqData: Uint8Array<ArrayBuffer>): number[] {
+  analyser.getByteFrequencyData(freqData);
+  return VOICE_BANDS.map(([start, end], index) => {
+    let peak = 0;
+    let sum = 0;
+    const count = end - start + 1;
+    for (let i = start; i <= end && i < freqData.length; i++) {
+      const v = freqData[i] / 255;
+      if (v > peak) peak = v;
+      sum += v;
+    }
+    const blended = peak * 0.65 + (sum / count) * 0.35;
+    if (blended <= NOISE_FLOOR) return 0;
+    const gated = (blended - NOISE_FLOOR) / (1 - NOISE_FLOOR);
+    return Math.min(1, Math.pow(gated, 0.75) * BAND_WEIGHTS[index]);
+  });
+}
+
 export class StreamingAudioCapture {
   private stream: MediaStream | null = null;
   private context: AudioContext | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
+  private analyser: AnalyserNode | null = null;
   private node: AudioWorkletNode | null = null;
   private sink: GainNode | null = null;
   private generation = 0;
@@ -32,8 +69,13 @@ export class StreamingAudioCapture {
   /**
    * `onEnded` is called once if the mic track ends on its own (device unplugged or revoked),
    * not when stop() releases it.
+   * `onAudioLevels` receives 7 normalized [0..1] voice-band levels at ~25 fps for live waveform UI.
    */
-  public async start(onFrame: (pcm16: ArrayBuffer) => void, onEnded?: () => void): Promise<void> {
+  public async start(
+    onFrame: (pcm16: ArrayBuffer) => void,
+    onEnded?: () => void,
+    onAudioLevels?: (levels: number[]) => void,
+  ): Promise<void> {
     this.stop();
     const generation = this.generation;
 
@@ -78,13 +120,32 @@ export class StreamingAudioCapture {
       if (generation !== this.generation) return;
 
       const source = context.createMediaStreamSource(stream);
+      let analyser: AnalyserNode | null = null;
+      let freqData: Uint8Array<ArrayBuffer> | null = null;
+      if (onAudioLevels) {
+        analyser = context.createAnalyser();
+        analyser.fftSize = 128;
+        analyser.smoothingTimeConstant = 0.45;
+        analyser.minDecibels = -80;
+        analyser.maxDecibels = -20;
+        freqData = new Uint8Array(analyser.frequencyBinCount);
+        source.connect(analyser);
+      }
+
       const node = new AudioWorkletNode(context, "pcm-capture", {
         numberOfInputs: 1,
         numberOfOutputs: 1,
         outputChannelCount: [1],
         channelCount: 1,
       });
-      node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => onFrame(event.data);
+      node.port.onmessage = (event: MessageEvent<ArrayBuffer | null>) => {
+        if (event.data instanceof ArrayBuffer) {
+          onFrame(event.data);
+        }
+        if (analyser && freqData && onAudioLevels) {
+          onAudioLevels(extractVoiceBands(analyser, freqData));
+        }
+      };
       // Keep the node in a graph that reaches the destination so the engine keeps pulling it;
       // the zero gain keeps it silent.
       const sink = context.createGain();
@@ -93,6 +154,7 @@ export class StreamingAudioCapture {
       node.connect(sink);
       sink.connect(context.destination);
       this.source = source;
+      this.analyser = analyser;
       this.node = node;
       this.sink = sink;
       if (context.state === "suspended") await context.resume();
@@ -108,6 +170,10 @@ export class StreamingAudioCapture {
       this.node.port.onmessage = null;
       this.node.disconnect();
       this.node = null;
+    }
+    if (this.analyser) {
+      this.analyser.disconnect();
+      this.analyser = null;
     }
     if (this.sink) {
       this.sink.disconnect();

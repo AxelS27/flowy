@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createMainWindow, showMainWindow } from "./windows/mainWindow";
 import { createIslandWindow } from "./windows/islandWindow";
+import { prewarmCelebrationWindow } from "./windows/celebrationWindow";
 import { registerAllIpc } from "./ipc";
 import { createAppTray, destroyAppTray, setAppQuitting } from "./tray";
 import { initAutoUpdater } from "./updater";
@@ -60,6 +61,7 @@ app.whenReady().then(() => {
   // Start hidden in system tray as a Control Panel; Dynamic Island stays visible at top.
   createMainWindow({ showOnReady: false });
   createIslandWindow();
+  prewarmCelebrationWindow();
   createAppTray();
   initAutoUpdater();
 

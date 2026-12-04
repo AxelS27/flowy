@@ -1,7 +1,7 @@
 import { app, ipcMain } from "electron";
 import { isTrustedSender } from "./trust";
 import { isTrustedRendererUrl } from "../windows/windowManager";
-import { closeCelebrationWindow, getCelebrationWindow, showCelebrationWindow, startCelebration } from "../windows/celebrationWindow";
+import { closeCelebrationWindow, getCelebrationWindow, markCelebrationReady, showCelebrationWindow } from "../windows/celebrationWindow";
 
 export function registerCelebrationIpc() {
   ipcMain.on("celebration:show", (event) => {
@@ -11,7 +11,7 @@ export function registerCelebrationIpc() {
     const window = getCelebrationWindow();
     if (!window || window.isDestroyed() || window.webContents.id !== event.sender.id ||
       event.senderFrame !== event.sender.mainFrame || !isTrustedRendererUrl(event.sender.getURL())) return;
-    startCelebration();
+    markCelebrationReady();
   });
   app.on("before-quit", closeCelebrationWindow);
 }

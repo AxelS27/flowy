@@ -108,6 +108,7 @@
   justify-content: center;
   flex-shrink: 0;
   background: var(--island-surface);
+  transition: color 180ms ease;
 }
 
 .island-blue { color: var(--island-blue); }
@@ -126,6 +127,15 @@
   width: 2.5px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.85);
+}
+
+.island-wave.is-live span {
+  transition: height 65ms ease-out, opacity 80ms ease-out;
+  will-change: height, opacity;
+}
+
+.flowy-island[data-state="paused"] .island-wave.is-live span {
+  background: rgba(255, 255, 255, 0.55);
 }
 
 .island-executing {
@@ -265,7 +275,7 @@
 .island-live {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
   padding: 12px 18px;
   height: 100%;
 }
@@ -316,12 +326,10 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-/* follow: bottom-aligned so the newest word is always visible; older lines slide off the top. */
+/* Both follow and scroll stay top-aligned with identical padding so text never jumps on pause/resume. */
 .island-transcript[data-mode="follow"] {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
   overflow: hidden;
+  padding-right: 6px;
 }
 .island-transcript[data-mode="scroll"] {
   overflow-y: auto;

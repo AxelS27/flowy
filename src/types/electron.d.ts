@@ -65,6 +65,7 @@ export interface ElectronAPI extends SttElectronAPI {
     latencyMs?: number | null;
     elapsedMs?: number;
   }) => void;
+  sendIslandAudioLevels: (levels: number[]) => void;
   sendIslandAction: (action: string) => void;
   setEscapeCancelActive: (active: boolean) => void;
   onIslandActivate: (callback: (routine: Routine | null) => void) => () => void;
@@ -82,6 +83,7 @@ export interface ElectronAPI extends SttElectronAPI {
       elapsedMs?: number;
     }) => void
   ) => () => void;
+  onIslandAudioLevels: (callback: (levels: number[]) => void) => () => void;
   onIslandAction: (callback: (action: string) => void) => () => void;
 
   // Full-desktop celebration overlay

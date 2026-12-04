@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertCircle, Check, CheckCircle2, Circle, Loader2, Mic, Pause, SkipForward, Square } from "lucide-react";
 import { IslandState, IslandTranscript, Routine } from "../../types";
@@ -21,6 +22,7 @@ interface IslandSurfaceProps {
   transcript?: IslandTranscript;
   latencyMs?: number | null;
   elapsedMs?: number;
+  audioLevels?: number[];
   registerStep: (index: number, element: HTMLDivElement | null) => void;
   onStop: () => void;
   onStartVoice?: () => void;
@@ -42,12 +44,18 @@ function voiceErrorTitleFor(code: SttErrorCode | null | undefined): string {
   return code ? "Speech service error" : "Voice input error";
 }
 
-/** "m:ss" elapsed, plus " · 0.3s" latency when known. Empty when there is nothing to show. */
-function formatLiveMeta(elapsedMs?: number, latencyMs?: number | null): string {
+/** "HH:MM" local 24-hour clock for the idle notch. */
+function formatIdleClock(now: Date = new Date()): string {
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mm = String(now.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
+/** "m:ss" elapsed clock. Empty when there is nothing to show. */
+function formatLiveMeta(elapsedMs?: number): string {
   if (elapsedMs === undefined) return "";
   const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
-  const clock = `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
-  return latencyMs == null ? clock : `${clock} · ${(latencyMs / 1000).toFixed(1)}s`;
+  return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
 }
 
 /** Presentation only: changing the notch appearance never re-starts execution. */
@@ -65,8 +73,8 @@ export function IslandSurface({
   error,
   errorCode,
   transcript,
-  latencyMs,
   elapsedMs,
+  audioLevels,
   registerStep,
   onStop,
   onStartVoice,
@@ -77,6 +85,14 @@ export function IslandSurface({
   onDismiss,
 }: IslandSurfaceProps) {
   const reducedMotion = useReducedMotion();
+  const [idleClock, setIdleClock] = useState<string>(() => formatIdleClock());
+
+  useEffect(() => {
+    if (state !== "idle") return;
+    setIdleClock(formatIdleClock());
+    const id = setInterval(() => setIdleClock(formatIdleClock()), 15_000);
+    return () => clearInterval(id);
+  }, [state]);
   const totalSteps = routine?.steps.length || 1;
   const actionsFinished = !!routine?.steps.length && completedSteps.length === routine.steps.length;
   const progressRatio = Math.min(1, completedSteps.length / totalSteps);
@@ -90,9 +106,20 @@ export function IslandSurface({
   const finalText = transcript?.finalText ?? "";
   const interimText = transcript?.interimText ?? "";
   const hasText = !!(finalText.trim() || interimText.trim());
-  const meta = formatLiveMeta(elapsedMs, latencyMs);
+  const meta = formatLiveMeta(elapsedMs);
   const voiceErrorTitle = voiceErrorTitleFor(errorCode);
-  const wave = (
+  const hasLiveLevels = Array.isArray(audioLevels) && audioLevels.length === WAVE_HEIGHTS.length;
+  const useLiveWave = hasLiveLevels || Boolean(window.electronAPI);
+  const wave = useLiveWave ? (
+    <div className="island-wave is-live" aria-hidden="true">
+      {WAVE_HEIGHTS.map((fallbackHeight, index) => {
+        const level = hasLiveLevels ? Math.max(0, Math.min(1, audioLevels[index] ?? 0)) : 0;
+        const barHeight = reducedMotion ? Math.round(fallbackHeight * 0.5) : Math.round(3 + level * 19);
+        const opacity = reducedMotion ? 0.75 : 0.45 + level * 0.55;
+        return <span key={index} style={{ height: barHeight, opacity }} />;
+      })}
+    </div>
+  ) : (
     <div className="island-wave" aria-hidden="true">
       {WAVE_HEIGHTS.map((height, index) => (
         <motion.span
@@ -152,7 +179,7 @@ export function IslandSurface({
               >
                 <span className="island-indicator" />
                 <span className="island-title island-copy">Flowy</span>
-                <span className="island-caption" style={{ margin: 0 }}>Ready</span>
+                <span className="island-caption" style={{ margin: 0, fontVariantNumeric: "tabular-nums" }}>{idleClock}</span>
               </motion.div>
             )}
 
@@ -168,35 +195,33 @@ export function IslandSurface({
               </motion.div>
             )}
 
-            {state === "listening" && hasText && (
-              <motion.div key="listening-text" {...contentAnimation} className="island-live">
+            {((state === "listening" && hasText) || state === "paused") && (
+              <motion.div key="live-speech" {...contentAnimation} className="island-live">
                 <div className="island-header">
-                  <div className="island-icon island-blue"><Mic size={15} /></div>
+                  <div className={`island-icon ${state === "paused" ? "island-amber" : "island-blue"}`}>
+                    {state === "paused" ? <Pause size={14} fill="currentColor" /> : <Mic size={15} />}
+                  </div>
                   <div className="island-copy">
-                    <p className="island-title">Listening...</p>
+                    <p className="island-title">
+                      {state === "paused" ? "Paused · speak to continue" : "Listening..."}
+                    </p>
                   </div>
                   {meta && <span className="island-meta">{meta}</span>}
-                  {wave}
+                  {state === "paused" && !useLiveWave ? (
+                    <div className="island-wave is-flat" aria-hidden="true">
+                      {WAVE_HEIGHTS.map((_, index) => <span key={index} />)}
+                    </div>
+                  ) : (
+                    wave
+                  )}
                   {stopPill}
                 </div>
-                <LiveTranscript finalText={finalText} interimText={interimText} mode="follow" lines={2} />
-              </motion.div>
-            )}
-
-            {state === "paused" && (
-              <motion.div key="paused" {...contentAnimation} className="island-live">
-                <div className="island-header">
-                  <div className="island-icon island-amber"><Pause size={14} fill="currentColor" /></div>
-                  <div className="island-copy">
-                    <p className="island-title">Paused · speak to continue</p>
-                  </div>
-                  {meta && <span className="island-meta">{meta}</span>}
-                  <div className="island-wave is-flat" aria-hidden="true">
-                    {WAVE_HEIGHTS.map((_, index) => <span key={index} />)}
-                  </div>
-                  {stopPill}
-                </div>
-                <LiveTranscript finalText={finalText} interimText={interimText} mode="scroll" lines={4} />
+                <LiveTranscript
+                  finalText={finalText}
+                  interimText={interimText}
+                  mode={state === "paused" ? "scroll" : "follow"}
+                  lines={2}
+                />
               </motion.div>
             )}
 

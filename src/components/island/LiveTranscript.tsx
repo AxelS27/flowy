@@ -22,37 +22,34 @@ export function LiveTranscript({ finalText, interimText, mode, lines }: LiveTran
   const finalPart = finalText.trim();
   const interimPart = interimText.trim();
 
-  // follow: the text is bottom-aligned, so older lines overflow off the top. That overflow is not
-  // counted in the box's scrollHeight, so compare the text's own height with the box instead.
+  // Both modes stay top-aligned so 1-line text never jumps between listening and paused.
+  // In follow mode, pin scrollTop to the bottom whenever text grows so the newest words stay visible.
   useLayoutEffect(() => {
-    if (mode !== "follow") {
-      setOverflowing(false);
-      return;
-    }
     const box = boxRef.current;
-    const text = textRef.current;
-    if (!box || !text) return;
-    const measure = () => setOverflowing(text.offsetHeight > box.clientHeight + 1);
-    measure();
-    // Overflow depends only on the text's height: the observer fires (before paint) whenever new
-    // words or the pill's width animation change it, so the effect need not re-run per update.
-    const observer = new ResizeObserver(measure);
-    observer.observe(text);
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, [mode, lines]);
-
-  // scroll: open at the end of the text.
-  useLayoutEffect(() => {
-    if (mode !== "scroll" || !boxRef.current) return;
-    boxRef.current.scrollTop = boxRef.current.scrollHeight;
-  }, [mode]);
+    if (!box) return;
+    if (mode === "follow") {
+      const update = () => {
+        box.scrollTop = box.scrollHeight;
+        setOverflowing(box.scrollHeight > box.clientHeight + 1);
+      };
+      update();
+      const text = textRef.current;
+      if (!text) return;
+      const observer = new ResizeObserver(update);
+      observer.observe(text);
+      observer.observe(box);
+      return () => observer.disconnect();
+    }
+    setOverflowing(false);
+    box.scrollTop = box.scrollHeight;
+  }, [mode, lines, finalPart, interimPart]);
 
   useEffect(() => () => {
     if (scrollIdleTimerRef.current) clearTimeout(scrollIdleTimerRef.current);
   }, []);
 
   const handleScroll = () => {
+    if (mode !== "scroll") return;
     setScrolling(true);
     if (scrollIdleTimerRef.current) clearTimeout(scrollIdleTimerRef.current);
     scrollIdleTimerRef.current = setTimeout(() => setScrolling(false), SCROLL_IDLE_MS);
@@ -68,24 +65,18 @@ export function LiveTranscript({ finalText, interimText, mode, lines }: LiveTran
 
   const height = lines * LINE_HEIGHT_PX;
 
-  if (mode === "scroll") {
-    return (
-      <div
-        ref={boxRef}
-        className={`island-transcript island-scroll${scrolling ? " is-scrolling" : ""}`}
-        data-mode="scroll"
-        style={{ height }}
-        onScroll={handleScroll}
-      >
-        <div ref={textRef}>{body}</div>
-      </div>
-    );
-  }
-
   return (
-    <div ref={boxRef} className="island-transcript" data-mode="follow" style={{ height }}>
+    <div
+      ref={boxRef}
+      className={`island-transcript${mode === "scroll" ? ` island-scroll${scrolling ? " is-scrolling" : ""}` : ""}`}
+      data-mode={mode}
+      style={{ height }}
+      onScroll={handleScroll}
+    >
       <div ref={textRef}>{body}</div>
-      {overflowing && <span className="island-transcript-ellipsis" aria-hidden="true">…</span>}
+      {mode === "follow" && overflowing && (
+        <span className="island-transcript-ellipsis" aria-hidden="true">…</span>
+      )}
     </div>
   );
 }

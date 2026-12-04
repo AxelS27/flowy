@@ -125,6 +125,7 @@ export function MainAppView() {
   const routeTranscriptRef = useRef<(transcript: string) => Promise<void>>(async () => {});
   const speech = useStreamingSpeech({
     onAutoStopped: (text) => void routeTranscriptRef.current(text),
+    onAudioLevels: (levels) => window.electronAPI?.sendIslandAudioLevels?.(levels),
   });
   const speechStatusRef = useRef(speech.status);
   speechStatusRef.current = speech.status;

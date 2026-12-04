@@ -36,6 +36,8 @@ const electronAPI = {
     latencyMs?: number | null;
     elapsedMs?: number;
   }) => ipcRenderer.send("island:sync", payload),
+  sendIslandAudioLevels: (levels: number[]) =>
+    ipcRenderer.send("island:audio-levels", levels),
   sendIslandAction: (action: string) =>
     ipcRenderer.send("island:action", action),
   setEscapeCancelActive: (active: boolean) =>
@@ -57,6 +59,12 @@ const electronAPI = {
     const handler = (_: any, payload: any) => callback(payload);
     ipcRenderer.on("island:sync", handler);
     return () => ipcRenderer.removeListener("island:sync", handler);
+  },
+
+  onIslandAudioLevels: (callback: (levels: number[]) => void) => {
+    const handler = (_: any, levels: number[]) => callback(levels);
+    ipcRenderer.on("island:audio-levels", handler);
+    return () => ipcRenderer.removeListener("island:audio-levels", handler);
   },
 
   onIslandAction: (callback: (action: string) => void) => {

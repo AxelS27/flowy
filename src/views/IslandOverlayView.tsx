@@ -13,6 +13,7 @@ export function IslandOverlayView() {
   const [transcript, setTranscript] = useState<IslandTranscript | undefined>(undefined);
   const [latencyMs, setLatencyMs] = useState<number | null | undefined>(undefined);
   const [elapsedMs, setElapsedMs] = useState<number | undefined>(undefined);
+  const [audioLevels, setAudioLevels] = useState<number[] | undefined>(undefined);
 
   useEffect(() => {
     const api = window.electronAPI;
@@ -27,11 +28,14 @@ export function IslandOverlayView() {
       setTranscript(undefined);
       setLatencyMs(undefined);
       setElapsedMs(undefined);
+      setAudioLevels(undefined);
       setIslandState("executing");
     });
 
     const cleanupSync = api.onIslandSync?.((payload) => {
-      setIslandState((payload.state as IslandState) || "idle");
+      const nextState = (payload.state as IslandState) || "idle";
+      setIslandState(nextState);
+      if (nextState !== "listening" && nextState !== "paused") setAudioLevels(undefined);
       if (payload.routine !== undefined) setActiveRoutine(payload.routine);
       setCandidates(payload.candidates || []);
       setSubtitle(payload.subtitle);
@@ -42,9 +46,14 @@ export function IslandOverlayView() {
       setElapsedMs(payload.elapsedMs);
     });
 
+    const cleanupAudioLevels = api.onIslandAudioLevels?.((levels) => {
+      setAudioLevels(levels);
+    });
+
     return () => {
       cleanupActivate?.();
       cleanupSync?.();
+      cleanupAudioLevels?.();
     };
   }, []);
 
@@ -60,6 +69,7 @@ export function IslandOverlayView() {
         transcript={transcript}
         latencyMs={latencyMs}
         elapsedMs={elapsedMs}
+        audioLevels={audioLevels}
         onStartVoice={() => window.electronAPI?.sendIslandAction?.("start-voice")}
         onStopListening={() => window.electronAPI?.sendIslandAction?.("stop-listening")}
         onCancelVoice={() => window.electronAPI?.sendIslandAction?.("cancel-voice")}

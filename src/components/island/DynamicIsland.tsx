@@ -5,7 +5,7 @@ import type { SttErrorCode } from "../../types/stt";
 import { sound } from "../../utils/soundEffects";
 
 // UI dwell times only. Backend actions are never delayed for presentation.
-const MINIMUM_EXECUTION_VISIBLE_MS = 2000;
+const FINISH_SETTLE_DELAY_MS = 350;
 const COMPLETION_VISIBLE_MS = 3000;
 
 interface DynamicIslandProps {
@@ -19,6 +19,7 @@ interface DynamicIslandProps {
   transcript?: IslandTranscript;
   latencyMs?: number | null;
   elapsedMs?: number;
+  audioLevels?: number[];
   onStateChange?: (state: IslandState) => void;
   onStartVoice?: () => void;
   onStopListening?: () => void;
@@ -40,12 +41,12 @@ const stateDimensions: Record<
   executing: { width: 390, height: 156, borderRadius: 24 },
   completed: { width: 320, height: 56, borderRadius: 22 },
   failed: { width: 390, height: 148, borderRadius: 24 },
-  paused: { width: 420, height: 150, borderRadius: 24 },
-  "voice-error": { width: 420, height: 146, borderRadius: 24 },
+  paused: { width: 420, height: 102, borderRadius: 24 },
+  "voice-error": { width: 420, height: 152, borderRadius: 24 },
 };
 
 // "listening" grows once words arrive, to fit two lines of live transcript and a Stop pill.
-const listeningWithTextDimensions = { width: 420, height: 96, borderRadius: 24 };
+const listeningWithTextDimensions = { width: 420, height: 102, borderRadius: 24 };
 
 export const DynamicIsland: FC<DynamicIslandProps> = ({
   activeRoutine,
@@ -57,6 +58,7 @@ export const DynamicIsland: FC<DynamicIslandProps> = ({
   transcript,
   latencyMs,
   elapsedMs,
+  audioLevels,
   onStateChange,
   onStartVoice,
   onStopListening,
@@ -73,7 +75,6 @@ export const DynamicIsland: FC<DynamicIslandProps> = ({
   const [skippedSteps, setSkippedSteps] = useState<Record<number, string>>({});
   const [runError, setRunError] = useState("");
   const activeRunIdRef = useRef<string | null>(null);
-  const executionVisibleSinceRef = useRef(0);
 
   // Timer references for robust cleanup and serialization
   const stepTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -137,7 +138,6 @@ export const DynamicIsland: FC<DynamicIslandProps> = ({
       setCurrentStepIndex(0);
       setCompletedSteps([]);
     } else if (state === "executing") {
-      executionVisibleSinceRef.current = performance.now();
       setCurrentStepIndex(0);
       setCompletedSteps([]);
       setSkippedSteps({});
@@ -167,8 +167,7 @@ export const DynamicIsland: FC<DynamicIslandProps> = ({
           setCompletedSteps((prev) => [...prev, currentStepIndex]);
           setCurrentStepIndex((prev) => prev + 1);
         } else setState("completed");
-      }, currentStepIndex < activeRoutine.steps.length ? 1000 :
-        Math.max(0, MINIMUM_EXECUTION_VISIBLE_MS - (performance.now() - executionVisibleSinceRef.current)));
+      }, currentStepIndex < activeRoutine.steps.length ? 1000 : FINISH_SETTLE_DELAY_MS);
       return () => { if (stepTimerRef.current) clearTimeout(stepTimerRef.current); };
     }
     // Whole-routine execution is handled by a separate effect, not re-started per block.
@@ -195,12 +194,10 @@ export const DynamicIsland: FC<DynamicIslandProps> = ({
     api.executeRoutine({ ...activeRoutine, runId }).then((result) => {
       if (!mounted) return;
       if (result.success) {
-        // Keep the finished checklist readable even when an action takes milliseconds.
-        const remaining = Math.max(0, MINIMUM_EXECUTION_VISIBLE_MS -
-          (performance.now() - executionVisibleSinceRef.current));
+        // Brief beat so the last block's checkmark + marimba note land before fanfare + green glow.
         finishTimerRef.current = setTimeout(() => {
           if (mounted) setState("completed");
-        }, remaining);
+        }, FINISH_SETTLE_DELAY_MS);
       } else if (result.code === "CANCELLED") {
         setState("idle");
       } else {
@@ -267,6 +264,7 @@ export const DynamicIsland: FC<DynamicIslandProps> = ({
       transcript={transcript}
       latencyMs={latencyMs}
       elapsedMs={elapsedMs}
+      audioLevels={audioLevels}
       registerStep={(index, element) => { stepItemRefs.current[index] = element; }}
       onStop={() => { if (activeRunIdRef.current) window.electronAPI?.cancelRoutine(activeRunIdRef.current); }}
       onStartVoice={onStartVoice}
