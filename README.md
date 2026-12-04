@@ -12,48 +12,60 @@ Flowy is a playful Windows desktop assistant that turns your daily setups (codin
 
 Flowy stays quietly tucked at the top of your screen as a sleek Dynamic Island notch.
 
-### 1. Always Ready at the Top
-When idle, Flowy sits unobtrusively at the top edge of your screen showing the current time. Click it or press **`Ctrl + Space`** from any app to wake it up.
-
-![Flowy Dynamic Island Idle](docs/assets/island-idle.png)
-
-### 2. Speak Naturally
-Tell Flowy what you are about to do in natural Indonesian or English. Your words appear live as you speak, complete with a real-time microphone waveform. Press **Stop** (or `Ctrl + Space` again) when you are done.
-
-![Flowy Live Voice Listening](docs/assets/island-listening.jpg)
-
-### 3. Smart Matching
-Flowy understands which routine you mean. If you have multiple similar routines (like `coding` and `Coding2`), Flowy asks you to pick the right one before running anything.
-
-![Flowy Disambiguation](docs/assets/island-disambiguate.png)
-
-### 4. Watch It Run Live
-Each step executes automatically in order while you follow the live checklist at the top of your screen. You can stop a running routine anytime, and when everything finishes, Flowy celebrates with a soft chime and a subtle green edge glow.
-
-![Flowy Executing Routine](docs/assets/island-executing.jpg)
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>1. Always Ready at the Top</strong><br />
+      Sits unobtrusively at the top edge showing the current time. Click it or press <code>Ctrl + Space</code> from any app to wake it up.<br /><br />
+      <img src="docs/assets/island-idle.png" alt="Flowy Dynamic Island Idle" width="100%" />
+    </td>
+    <td width="50%" valign="top">
+      <strong>2. Speak Naturally</strong><br />
+      Talk in natural Indonesian or English. Your words appear live with a real-time mic waveform. Press <strong>Stop</strong> when done.<br /><br />
+      <img src="docs/assets/island-listening.jpg" alt="Flowy Live Voice Listening" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>3. Smart Matching</strong><br />
+      Flowy figures out which routine you mean. If multiple routines are similar, it asks you to pick before running anything.<br /><br />
+      <img src="docs/assets/island-disambiguate.png" alt="Flowy Disambiguation" width="100%" />
+    </td>
+    <td width="50%" valign="top">
+      <strong>4. Watch It Run Live</strong><br />
+      Follow each step on the live checklist at the top of your screen, with a soft chime and subtle green glow when finished.<br /><br />
+      <img src="docs/assets/island-executing.jpg" alt="Flowy Executing Routine" width="100%" />
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## Build & Organize Your Routines
 
-### Visual Routine Builder
-Create custom workflows by snapping together colorful everyday blocks: launch or close apps, open websites, adjust speaker or mic volume, manage files and folders, copy text, set timers, or show reminders.
-
-![Flowy Visual Routine Builder](docs/assets/routine-builder.jpg)
-
-### All Your Routines in One Place
-Browse your routines by category (`Work & Code`, `Gaming`, `Chill & Media`), enable or disable them with a single toggle, edit steps anytime, or run them directly with one click.
-
-![Flowy My Routines](docs/assets/my-routines.jpg)
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Visual Routine Builder</strong><br />
+      Snap together everyday blocks to launch apps, open websites, adjust volume, manage files, copy text, or show reminders.<br /><br />
+      <img src="docs/assets/routine-builder.jpg" alt="Flowy Visual Routine Builder" width="100%" />
+    </td>
+    <td width="50%" valign="top">
+      <strong>All Your Routines in One Place</strong><br />
+      Filter by category (<code>Work &amp; Code</code>, <code>Gaming</code>, <code>Chill &amp; Media</code>), toggle routines on or off, edit steps, or run in one click.<br /><br />
+      <img src="docs/assets/my-routines.jpg" alt="Flowy My Routines" width="100%" />
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## Key Features
 
 - **Natural Voice Control** - Speak naturally in Indonesian or English and watch your words appear in real time.
-- **Dynamic Island Overlay** - Sleek top-edge notch with live waveform, step-by-step progress, and a choice between *Always on top* or *Desktop only* mode.
+- **Dynamic Island Overlay** - Sleek top-edge notch with live waveform, step-by-step progress, and *Always on top* or *Desktop only* modes.
 - **27 Everyday Action Blocks** - Control audio, apps, websites, files, clipboard, reminders, and computer power actions.
-- **Built-in Safety** - Sensitive actions (like deleting files, locking your PC, or scheduling shutdowns) always ask for confirmation first, and deleted files go safely to the Recycle Bin.
+- **Built-in Safety** - Sensitive actions (deleting files, locking your PC, or scheduling shutdowns) always ask for confirmation first, and deleted files go safely to the Recycle Bin.
 - **Personalize Your Setup** - Pick your preferred microphone with a built-in live mic test, customize your global shortcut, toggle relaxing background music, and get automatic updates.
 
 ---
