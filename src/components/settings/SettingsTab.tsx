@@ -1,5 +1,5 @@
 import { FC, KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
-import { Check, Download, ExternalLink, Keyboard, Layers, Loader2, Mic, Monitor, RefreshCw, Square } from "lucide-react";
+import { Check, Download, ExternalLink, Keyboard, Layers, Loader2, Mic, Monitor, Power, RefreshCw, Square } from "lucide-react";
 import { AppSettingsData, IslandIdleMode, UpdaterStatusData } from "../../types/electron";
 import { sound } from "../../utils/soundEffects";
 import { startMicLevelTest } from "../stt/StreamingAudioCapture";
@@ -378,7 +378,49 @@ export const SettingsTab: FC<SettingsTabProps> = ({ settings, onUpdate }) => {
         )}
       </section>
 
-      {/* 4. App Version & Updates */}
+      {/* 4. Launch at Windows Startup */}
+      <section className="rounded-3xl border-2 border-cream-border bg-white p-5 shadow-tactile-card">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+              <Power size={19} />
+            </span>
+            <div>
+              <h3 className="text-base font-black text-ink">Launch at Windows Startup</h3>
+              <p className="text-xs font-semibold text-ink-muted">
+                Start Flowy quietly in the system tray when you sign in to Windows.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.launchAtStartup !== false}
+            aria-label="Launch at Windows Startup"
+            onClick={() => {
+              sound.playPop(540);
+              const nextValue = settings.launchAtStartup === false;
+              void onUpdate({ launchAtStartup: nextValue });
+            }}
+            className={[
+              "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 transition-colors",
+              settings.launchAtStartup !== false
+                ? "border-mint-dark bg-mint"
+                : "border-cream-border bg-cream",
+            ].join(" ")}
+          >
+            <span
+              className={[
+                "inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform",
+                settings.launchAtStartup !== false ? "translate-x-5" : "translate-x-0.5",
+              ].join(" ")}
+            />
+          </button>
+        </div>
+      </section>
+
+      {/* 5. App Version & Updates */}
       {window.electronAPI && (
         <section className="rounded-3xl border-2 border-cream-border bg-white p-5 shadow-tactile-card">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

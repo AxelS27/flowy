@@ -8,12 +8,14 @@ export interface AppSettings {
   islandIdleMode: IslandIdleMode;
   masterHotkey: string;
   micDeviceId: string;
+  launchAtStartup: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
   islandIdleMode: "always-on-top",
   masterHotkey: "CommandOrControl+Space",
   micDeviceId: "",
+  launchAtStartup: true,
 };
 
 function settingsPath(): string {
@@ -37,6 +39,10 @@ export function loadSettings(): AppSettings {
             : DEFAULT_SETTINGS.masterHotkey,
         micDeviceId:
           typeof parsed.micDeviceId === "string" ? parsed.micDeviceId.trim() : "",
+        launchAtStartup:
+          typeof parsed.launchAtStartup === "boolean"
+            ? parsed.launchAtStartup
+            : DEFAULT_SETTINGS.launchAtStartup,
       };
       return cachedSettings;
     }
@@ -53,6 +59,10 @@ export function saveSettings(next: AppSettings): AppSettings {
       next.islandIdleMode === "desktop-only" ? "desktop-only" : "always-on-top",
     masterHotkey: next.masterHotkey.trim() || DEFAULT_SETTINGS.masterHotkey,
     micDeviceId: typeof next.micDeviceId === "string" ? next.micDeviceId.trim() : "",
+    launchAtStartup:
+      typeof next.launchAtStartup === "boolean"
+        ? next.launchAtStartup
+        : DEFAULT_SETTINGS.launchAtStartup,
   };
   try {
     writeFileSync(settingsPath(), JSON.stringify(cachedSettings, null, 2), "utf8");
@@ -60,4 +70,20 @@ export function saveSettings(next: AppSettings): AppSettings {
     // Ignore write failure
   }
   return cachedSettings;
+}
+
+/**
+ * Syncs Windows auto-startup registration with the user's setting.
+ * Skipped in dev mode so electron.exe is never registered as a Windows login item.
+ */
+export function applyLaunchAtStartup(enabled: boolean): void {
+  if (!app.isPackaged) return;
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: enabled,
+      path: process.execPath,
+    });
+  } catch {
+    // Ignore OS permission errors
+  }
 }

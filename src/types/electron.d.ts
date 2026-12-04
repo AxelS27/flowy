@@ -26,6 +26,7 @@ export interface AppSettingsData {
   islandIdleMode: IslandIdleMode;
   masterHotkey: string;
   micDeviceId?: string;
+  launchAtStartup?: boolean;
 }
 
 export interface UpdaterStatusData {

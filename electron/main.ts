@@ -7,7 +7,7 @@ import { prewarmCelebrationWindow } from "./windows/celebrationWindow";
 import { registerAllIpc } from "./ipc";
 import { createAppTray, destroyAppTray, setAppQuitting } from "./tray";
 import { initAutoUpdater } from "./updater";
-import { loadSettings } from "./settings";
+import { applyLaunchAtStartup, loadSettings } from "./settings";
 import { registerMasterHotkey, unregisterAllHotkeys } from "./hotkey";
 
 function loadLocalEnv(): void {
@@ -67,6 +67,7 @@ app.whenReady().then(() => {
 
   // Global hotkey works anywhere on Windows even when Control Panel is hidden in tray.
   const initialSettings = loadSettings();
+  applyLaunchAtStartup(initialSettings.launchAtStartup);
   const res = registerMasterHotkey(initialSettings.masterHotkey);
   if (!res.ok) {
     console.warn("[Flowy]", res.error);

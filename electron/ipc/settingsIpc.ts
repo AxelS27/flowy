@@ -1,6 +1,6 @@
 import { ipcMain } from "electron";
 import { registerMasterHotkey } from "../hotkey";
-import { AppSettings, loadSettings, saveSettings } from "../settings";
+import { applyLaunchAtStartup, AppSettings, loadSettings, saveSettings } from "../settings";
 import { applyIslandIdleMode } from "../windows/islandWindow";
 import { isTrustedSender } from "./trust";
 
@@ -31,6 +31,10 @@ export function registerSettingsIpc(): void {
         typeof input.micDeviceId === "string"
           ? input.micDeviceId.trim()
           : current.micDeviceId,
+      launchAtStartup:
+        typeof input.launchAtStartup === "boolean"
+          ? input.launchAtStartup
+          : current.launchAtStartup,
     };
 
     if (next.masterHotkey !== current.masterHotkey) {
@@ -42,6 +46,7 @@ export function registerSettingsIpc(): void {
 
     const saved = saveSettings(next);
     applyIslandIdleMode();
+    applyLaunchAtStartup(saved.launchAtStartup);
     return { ok: true, settings: saved };
   });
 }

@@ -140,8 +140,12 @@ const electronAPI = {
 
   // App Settings
   getSettings: () => ipcRenderer.invoke("settings:get"),
-  updateSettings: (patch: { islandIdleMode?: string; masterHotkey?: string; micDeviceId?: string }) =>
-    ipcRenderer.invoke("settings:update", patch),
+  updateSettings: (patch: {
+    islandIdleMode?: string;
+    masterHotkey?: string;
+    micDeviceId?: string;
+    launchAtStartup?: boolean;
+  }) => ipcRenderer.invoke("settings:update", patch),
 
   // Listeners
   onWakeDetected: (callback: (data: { keyword: string }) => void) => {

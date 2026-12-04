@@ -109,6 +109,7 @@ export function MainAppView() {
     islandIdleMode: "always-on-top",
     masterHotkey: "CommandOrControl+Space",
     micDeviceId: "",
+    launchAtStartup: true,
   });
 
   useEffect(() => {
