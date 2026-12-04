@@ -1,19 +1,37 @@
-import { IslandOverlayView } from "./views/IslandOverlayView";
-import { MainAppView } from "./views/MainAppView";
-import { CelebrationOverlayView } from "./views/CelebrationOverlayView";
+import { lazy, Suspense } from "react";
+
+const IslandOverlayView = lazy(() =>
+  import("./views/IslandOverlayView").then((m) => ({ default: m.IslandOverlayView })),
+);
+const MainAppView = lazy(() =>
+  import("./views/MainAppView").then((m) => ({ default: m.MainAppView })),
+);
+const CelebrationOverlayView = lazy(() =>
+  import("./views/CelebrationOverlayView").then((m) => ({ default: m.CelebrationOverlayView })),
+);
 
 export function App() {
   if (window.location.hash === "#/celebration" || window.location.hash === "#celebration") {
-    return <CelebrationOverlayView />;
+    return (
+      <Suspense fallback={null}>
+        <CelebrationOverlayView />
+      </Suspense>
+    );
   }
 
-  const isIslandOverlayWindow = window.location.hash.includes("island");
-
-  if (isIslandOverlayWindow) {
-    return <IslandOverlayView />;
+  if (window.location.hash.includes("island")) {
+    return (
+      <Suspense fallback={null}>
+        <IslandOverlayView />
+      </Suspense>
+    );
   }
 
-  return <MainAppView />;
+  return (
+    <Suspense fallback={null}>
+      <MainAppView />
+    </Suspense>
+  );
 }
 
 export default App;
