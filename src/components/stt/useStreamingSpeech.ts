@@ -55,6 +55,8 @@ export function useStreamingSpeech(
   const stopRequestedRef = useRef(false);
   const finalTextRef = useRef("");
   const startTokenRef = useRef(0);
+  const startPromiseRef = useRef<Promise<void> | null>(null);
+  const stopRef = useRef<{ sessionId: string; promise: Promise<string | null> } | null>(null);
   const onAutoStoppedRef = useRef(opts.onAutoStopped);
   onAutoStoppedRef.current = opts.onAutoStopped;
 
@@ -116,7 +118,7 @@ export function useStreamingSpeech(
     setStatus("idle");
   }, []);
 
-  const start = useCallback(
+  const startImpl = useCallback(
     async (trigger: SttTrigger, routineNames: string[]) => {
       if (startPendingRef.current || sessionIdRef.current) return;
       const api = getSttApi();
@@ -161,6 +163,7 @@ export function useStreamingSpeech(
         startPendingRef.current = false;
         bufferedRef.current = [];
         setError(err instanceof Error ? err.message : "Gagal memulai input suara.");
+        setErrorCode(null);
         setStatus("error");
         return;
       }
@@ -173,7 +176,12 @@ export function useStreamingSpeech(
         if (u.sessionId === sessionId) applyUpdate(u);
       }
 
-      const capture = (captureRef.current ??= new StreamingAudioCapture());
+      // The replayed updates may already have ended the session (error/stopped).
+      if (sessionIdRef.current !== sessionId) return;
+
+      // One capture instance per session, so a late stop() of an old session can't touch a new one.
+      const capture = new StreamingAudioCapture();
+      captureRef.current = capture;
       try {
         await capture.start((frame) => {
           if (sessionIdRef.current === sessionId) api.sendSpeechAudio?.(sessionId, frame);
@@ -190,32 +198,60 @@ export function useStreamingSpeech(
     [applyUpdate],
   );
 
+  const start = useCallback(
+    (trigger: SttTrigger, routineNames: string[]): Promise<void> => {
+      const promise = startImpl(trigger, routineNames).finally(() => {
+        if (startPromiseRef.current === promise) startPromiseRef.current = null;
+      });
+      startPromiseRef.current = promise;
+      return promise;
+    },
+    [startImpl],
+  );
+
   const stop = useCallback(async (): Promise<string | null> => {
+    // Stop while still connecting: let start settle, then stop the resulting session.
+    const pendingStart = startPromiseRef.current;
+    if (pendingStart) await pendingStart;
+
+    if (stopRef.current) return stopRef.current.promise;
+
     const sessionId = sessionIdRef.current;
     const api = getSttApi();
     if (!sessionId || !api?.stopSpeechStream) return null;
 
+    const token = startTokenRef.current;
+    const capture = captureRef.current;
     stopRequestedRef.current = true;
     setStatus("stopping");
-    try {
-      const res = await api.stopSpeechStream(sessionId);
-      // Capture is stopped only now so trailing audio reaches the session first.
-      captureRef.current?.stop();
-      if (!res.ok) {
-        if (sessionIdRef.current === sessionId) {
+
+    const promise = (async (): Promise<string | null> => {
+      try {
+        const res = await api.stopSpeechStream!(sessionId);
+        // Cancelled or replaced while stopping: do not touch the newer session.
+        if (token !== startTokenRef.current) return null;
+        // Capture is stopped only now so trailing audio reaches the session first.
+        capture?.stop();
+        if (!res.ok) {
           setError(res.error);
           setErrorCode(res.code);
           setStatus("error");
+          return finalTextRef.current;
         }
+        return res.text;
+      } catch (err) {
+        if (token !== startTokenRef.current) return null;
+        capture?.stop();
+        setError(err instanceof Error ? err.message : "Gagal menghentikan input suara.");
+        setErrorCode(null);
+        setStatus("error");
         return finalTextRef.current;
+      } finally {
+        if (stopRef.current?.sessionId === sessionId) stopRef.current = null;
       }
-      return res.text;
-    } catch (err) {
-      captureRef.current?.stop();
-      setError(err instanceof Error ? err.message : "Gagal menghentikan input suara.");
-      setStatus("error");
-      return finalTextRef.current;
-    }
+    })();
+    stopRef.current = { sessionId, promise };
+    return promise;
   }, []);
 
   useEffect(() => cancel, [cancel]);
