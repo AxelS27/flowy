@@ -1,184 +1,222 @@
 # Speech-to-Text (STT) voice input
 
-Flowy’s **Ask Flowy** chat includes an optional microphone button that transcribes spoken commands into text using Groq’s Whisper API (`whisper-large-v3-turbo`).
+Flowy's voice input is live. Words appear while you are still speaking, in the Dynamic Island and under the landing page's **Talk to Flowy** button. Audio is streamed to Deepgram (Nova-3, `language=id`) over a WebSocket opened from Electron main.
 
-Speech-to-Text only populates the **Ask Flowy** text box. It never bypasses the AI workspace router, never creates actions, and never executes a routine automatically. The user must still review the transcribed text, submit it to **Ask AI**, and press **Run routine**.
+Speech recognition is done by an external API (Deepgram) under the lecturer's approval. Cite this in the report's scope.
 
-## What you must provide
+Voice input only produces text. When you press Stop, the text goes to the existing AI router, then the usual confirmation flow. A pause never routes or runs anything.
 
-You need a Groq API key to enable voice transcription.
+## Keys and environment
 
-1. Open [Groq Console API keys](https://console.groq.com/keys).
-2. Sign in and create a new API key (starts with `gsk_...`).
-3. Before launching Flowy, set this environment variable:
+| Variable | Required | Meaning |
+|---|---|---|
+| `FLOWY_DEEPGRAM_API_KEY` | yes | Deepgram API key. Read only in Electron main. |
+| `FLOWY_DEEPGRAM_MODEL` | no | Deepgram model. Default `nova-3`. Use `nova-2` as the fallback if Deepgram rejects `nova-3` with `language=id` and `keyterm` (HTTP 400). |
+| `FLOWY_STT_LOG_TRANSCRIPTS` | no | Set to `1` to also write transcript text to the session log. Default off. |
 
-```text
-FLOWY_GROQ_API_KEY=your_groq_api_key_here
+Never put the key in a `VITE_*` variable, renderer code, git, or screenshots. Restart Flowy after changing variables.
 
-```
-
-Flowy defaults to `whisper-large-v3-turbo`, which supports both Indonesian and English with automatic language detection. To use another Groq-hosted Whisper model, optionally set:
-
-```text
-FLOWY_GROQ_WHISPER_MODEL=whisper-large-v3-turbo
-
-```
-
-Do not add either value to `VITE_*`, React code, Git, screenshots, or renderer `localStorage`. Vite variables are bundled into the renderer and are not secret.
-
-### Launch examples
-
-PowerShell, for the current terminal session:
+Easiest for local development: copy `.env.example` to `.env` in the project root and paste your keys there. Voice commands also need `FLOWY_GEMINI_API_KEY`, because the router matches the spoken text to a routine. `.env` is gitignored but bundled into release installers, so don't keep real keys in it for a published build.
 
 ```powershell
-$env:FLOWY_GROQ_API_KEY = "gsk_paste-your-key-here"
-$env:FLOWY_GROQ_WHISPER_MODEL = "whisper-large-v3-turbo" # optional
-npm run electron:dev
+Copy-Item .env.example .env
+```
 
+Or set them for the current terminal only. PowerShell:
+
+```powershell
+$env:FLOWY_DEEPGRAM_API_KEY = "paste-your-key-here"
+$env:FLOWY_DEEPGRAM_MODEL = "nova-3"            # optional
+$env:FLOWY_STT_LOG_TRANSCRIPTS = "1"            # optional
+npm run electron:dev
 ```
 
 Windows Command Prompt:
 
 ```bat
-set FLOWY_GROQ_API_KEY=gsk_paste-your-key-here
-set FLOWY_GROQ_WHISPER_MODEL=whisper-large-v3-turbo
+set FLOWY_DEEPGRAM_API_KEY=paste-your-key-here
+set FLOWY_DEEPGRAM_MODEL=nova-3
+set FLOWY_STT_LOG_TRANSCRIPTS=1
 npm run electron:dev
-
 ```
 
-Linux/macOS development:
+### Warning: `.env` is bundled into release builds
 
-```bash
-FLOWY_GROQ_API_KEY='gsk_paste-your-key-here' npm run electron:dev
-
-```
-
-Restart Flowy after changing environment variables.
+`package.json` lists `.env` under the electron-builder `files`, so it ships inside the installer. Do not put the Deepgram key in `.env` for a published build; anyone who downloads the release could read it. For the demo, set the key as an environment variable on the demo machine, or leave `.env` out of published builds.
 
 ## User flow
 
-1. The user clicks the microphone button in **Ask Flowy**.
-2. The renderer captures microphone input via Web Audio API and encodes it locally as 16 kHz, 16-bit PCM mono WAV (`audio/wav`).
-3. Recording stops when the user clicks the button again (or automatically at 30 seconds), releasing the OS microphone stream immediately.
-4. The renderer sends the base64-encoded WAV payload over context-isolated IPC (`stt:transcribe`).
-5. Electron main validates the sender window, MIME type, byte bounds, and timeout, then sends the audio to Groq Whisper.
-6. Electron main normalizes whitespace, caps the result at 2,000 characters, and returns the transcript to the renderer.
-7. **Ask Flowy** appends the transcript into the text input so the user can review or edit it.
-8. The user presses **Ask AI** and then **Run routine** through the existing confirmation flow.
+1. **Start.** Click the Island, click **Talk to Flowy**, or press the hotkey (Ctrl+Space). Live transcription begins. Each new session starts with empty text. The microphone starts at the same time as the Deepgram connection; audio captured before the session is ready (up to 5 s) is queued and sent first, so the first word is not lost.
+2. **Live text.** Settled words are shown solid and still-changing words faded. The newest word is always visible. A latency readout (for example `~0.3 s`) is shown during the session.
+3. **Auto-pause.** After 2 seconds without speech the status becomes "Paused · speak to continue". All text stays on screen and the Island becomes scrollable. Nothing is routed.
+4. **Auto-continue.** When you speak again, new words are appended to the existing text. There is no button.
+5. **Stop.** Only Stop (Island Stop button, **Talk to Flowy** button, or the hotkey) ends the session, or the 5-minute cap, which behaves like Stop. The full transcript goes to the AI router: match runs, ambiguous asks you to choose, no match shows a message. An empty transcript shows "No speech detected".
+6. **Errors.** On an error the Island keeps the text captured so far, shows the error message as a caption, and offers two buttons. **Use this text** routes it exactly like Stop. **Discard** returns to idle. The pill stays until you choose. The title depends on the error code:
+   * "Connection lost" for `OFFLINE`, `TIMEOUT`, and `CONNECTION_LOST` (the socket dropped or closed after it opened; the caption includes Deepgram's close code and reason, for example `1011 NET-0001`).
+   * "Speech service error" for any other code, for example HTTP 400 when Deepgram rejects the model, language, or key terms, or a rejected key.
+   * "Voice input error" for local failures with no code, for example "Mikrofon terputus." when the microphone is unplugged mid-session.
 
-Cancelled, silent, malformed, or failed recordings never modify routines or trigger OS actions.
+   Stop pressed while still connecting waits for the connection (up to the 10 s connect timeout) and sends the buffered audio, so the words are not lost. If the connection fails, the result is "No speech detected".
+
+Limits: `PAUSE_AFTER_MS = 2000`, `MAX_SESSION_MS = 300000` (5 min), `MAX_TRANSCRIPT_CHARS = 2000`, `MAX_FRAME_BYTES = 16000` (see `electron/backend/stt/types.ts`).
 
 ## Architecture
 
 ```text
-VoiceTrigger / WorkspaceChat (renderer)
-  -> AudioRecorder (Web Audio API -> 16 kHz mono WAV)
-  -> useSpeechToText hook
-  -> context-isolated preload: stt:configuration / stt:transcribe / stt:cancel
-  -> trusted main-window IPC (sttIpc.ts)
-  -> SttManager validation and timeout boundary
-  -> GroqWhisperProvider (HTTPS multipart/form-data)
-  -> transcript inserted into Ask Flowy text input
-  -> existing AI Router -> confirmation -> ExecutionEngine
-
+Mic -> renderer: StreamingAudioCapture (AudioWorklet -> 16 kHz mono PCM16, ~100 ms frames)
+    -> preload -> IPC "stt:stream:audio" (ArrayBuffer, fire-and-forget)
+    -> main: SttStreamManager (one session per renderer) -> DeepgramStreamingProvider (WebSocket)
+    <- Deepgram Results / SpeechStarted / UtteranceEnd
+    <- main computes transcript state + latency + pause state
+    <- IPC event "stt:stream:update" to the owning renderer
+renderer: MainAppView -> Island (via island:sync) + landing "Talk to Flowy" show final + faded partial text
 ```
 
-Source responsibilities:
+Audio is 16 kHz, mono, PCM16 little-endian (`encoding=linear16`), in frames of about 100 ms (3,200 bytes). Audio keeps streaming during a pause, so the socket does not idle out and resuming has no reconnect delay.
 
-* `src/components/stt/AudioRecorder.ts`: Microphone capture, 16 kHz downsampling, WAV encoding, 30-second max duration timer, and `MediaStreamTrack` cleanup.
-* `src/components/stt/useSpeechToText.ts`: React state machine (`idle`, `requesting-permission`, `recording`, `transcribing`, `error`), request ID tracking, and unmount cancellation.
-* `src/components/stt/VoiceTrigger.tsx`: Accessible microphone/stop button, live elapsed timer, cancel control, and error popover.
-* `src/components/chat/WorkspaceChat.tsx`: Embeds `VoiceTrigger` beside the **Ask Flowy** input box.
-* `src/types/stt.ts`: Renderer-side STT contracts.
-* `electron/preload.ts`: Exposes `getSttConfiguration`, `transcribeSpeech`, and `cancelSpeechTranscribe` on `window.electronAPI`.
-* `electron/ipc/sttIpc.ts`: Main-frame sender verification, single active job per renderer, and lifecycle abort cleanup.
-* `electron/backend/stt/sttManager.ts`: Configuration reporting, MIME allowlist, audio byte bounds, 15-second timeout, and transcript sanitization.
-* `electron/backend/stt/providers/whisperStt.ts`: Groq Whisper REST adapter and sanitized HTTP error mapping.
-* `electron/backend/stt/types.ts`: Electron-side STT contracts.
+Main side (`electron/backend/stt/`; none of these import `electron`, so the eval script can reuse them from `dist-electron`):
 
-Types are duplicated across `src/types/stt.ts` and `electron/backend/stt/types.ts` because `tsconfig.electron.json` compiles `electron/` separately from the renderer. Keep both files synchronized when changing IPC payloads.
+* `providers/deepgramStreaming.ts`: Deepgram WebSocket adapter. Model from `FLOWY_DEEPGRAM_MODEL`, `language=id`, one `keyterm` per key term for `nova-3*` models, or one `keywords=<term>:2` per key term for other models (e.g. `nova-2`), which reject `keyterm`.
+* `sttStreamManager.ts`: session state machine (`connecting`, `listening`, `paused`, `stopping`, `stopped`, `error`), 5-minute cap, frame size cap.
+* `transcriptTracker.ts`: final and interim text, pause detection, latency samples. The UI latency is the median of the last 10 partial samples.
+* `keyterms.ts`: builds key terms.
+* `sessionLogger.ts`: session log writer.
+* `streamTypes.ts`, `types.ts`: shared contracts and limits.
+* `wer.ts`: WER used by the eval script.
 
-## IPC contract
+IPC (`electron/ipc/sttIpc.ts`, main-frame sender checks, one active session per renderer, cleanup when the renderer closes):
 
-Channels exposed via `window.electronAPI`:
+* `stt:configuration` reports `provider: "deepgram"` and whether a key is set.
+* `stt:stream:start` (invoke) takes the trigger (`hotkey`, `island`, `landing-button`) and routine names, returns the session id or an error.
+* `stt:stream:audio` (send) carries frames. Frames for an unknown session or another renderer are dropped.
+* `stt:stream:stop` (invoke) returns the final text once the last finals arrive.
+* `stt:stream:cancel` (send).
+* `stt:stream:update` (event to the renderer): `sessionId`, `state`, `finalText`, `interimText`, `latencyMs`, `elapsedMs`, and on end `endReason`, `code`, `error`.
 
-* `getSttConfiguration()` -> `ipcRenderer.invoke("stt:configuration")`
-* `transcribeSpeech(request)` -> `ipcRenderer.invoke("stt:transcribe", request)`
-* `cancelSpeechTranscribe(requestId)` -> `ipcRenderer.send("stt:cancel", requestId)`
+Renderer:
 
-Transcribe request:
+* `src/components/stt/StreamingAudioCapture.ts` and `pcmCaptureWorklet.js`: mic capture, downsampling to 16 kHz PCM16, mic track cleanup, and a report when the mic track ends on its own (device unplugged). The worklet node is routed through a zero-gain node to the destination so the audio engine keeps running it, silently.
+* `src/components/stt/useStreamingSpeech.ts`: hook used by `MainAppView`, the only consumer.
+* `src/components/island/`: `IslandSurface.tsx`, `DynamicIsland.tsx`, `LiveTranscript.tsx`, `island.css` render the live, paused, thinking, and voice-error states. The voice-error title comes from the error code carried in the `island:sync` payload (`errorCode`).
 
-```ts
-{
-  requestId: string;
-  audioBase64: string; // Pure base64 without data-URL prefix
-  mimeType: string;    // e.g. "audio/wav"
-  language?: string;   // Optional ISO-639-1 hint (e.g. "id" or "en")
-}
+### Key terms
 
+Enabled routine names plus a built-in list of app names (Spotify, Chrome, Discord, VS Code, Word, Excel, Zoom, Teams, WhatsApp, YouTube) are sent to Deepgram as `keyterm` parameters (`nova-3*` models) or `keywords=<term>:2` (other models). They are trimmed, de-duplicated case-insensitively, limited to 50 characters each and 50 terms total.
+
+## Latency
+
+Latency is how long after you spoke a piece of audio its transcript arrived:
+
+```text
+latency = receiptWallClock - (sessionAudioStartWallClock + result.start + result.duration)
+sessionAudioStartWallClock = arrivalOfFirstFrame - firstFrameBytes / 32
 ```
 
-Transcribe response:
+`sessionAudioStartWallClock` is when the first frame's audio began, not when the frame reached main: a frame is sent only once it is complete, so its audio started one frame (about 100 ms, 32 bytes per ms) earlier. Capture-to-main IPC delay is not subtracted, so the figure is still slightly low by that delay.
 
-```ts
-{ ok: true, requestId: string, text: string }
+It is computed separately for partial and final results. Empty results (silence, no words) are not counted. The UI shows a rolling median of partial latency and updates the elapsed clock every second, including during silence. The session log keeps every sample.
 
+## Session log
+
+One JSON line per finished session is appended to `<userData>/stt-sessions.jsonl` (on Windows, `%APPDATA%\<app name>\stt-sessions.jsonl`). A failed write never affects voice input.
+
+Fields:
+
+* `sessionId`
+* `trigger`: `hotkey`, `island`, or `landing-button`
+* `startedAt`: ISO timestamp
+* `durationMs`
+* `endReason`: `stop`, `cap`, `error`, or `cancel`
+* `keytermCount`
+* `partialLatencyMs`: array of samples
+* `finalLatencyMs`: array of samples
+* `pauses`: array of `{ startSec, endSec }` (`endSec` is null if the session ended while paused)
+* `errorCode`, `errorMessage`: only when `endReason` is `error` (for example `PROVIDER_ERROR` with `Koneksi Deepgram gagal (HTTP 400): ...`, or `CONNECTION_LOST`)
+* `transcript`: only when `FLOWY_STT_LOG_TRANSCRIPTS=1`
+
+Transcript text is off by default because user-testing sessions involve real people.
+
+## Evaluation (WER and latency)
+
+`scripts/eval-stt.cjs` streams recorded clips through the same session manager and Deepgram provider the app uses, then reports WER and latency per condition.
+
+Folder layout, one subfolder per condition:
+
+```text
+data/
+  clean/    clip1.wav  clip1.txt  ...
+  noise/    clip2.wav  clip2.txt  ...
+  fast/     ...
 ```
 
-Failure response:
+Each `.wav` must be RIFF PCM, 16-bit, mono, 16 kHz. Others are skipped with an ffmpeg hint: `ffmpeg -i in -ac 1 -ar 16000 -sample_fmt s16 out.wav`. Each `.txt` is the reference transcript. Clips without a `.txt` are skipped.
 
-```ts
-{
-  ok: false,
-  requestId: string,
-  code: "NOT_CONFIGURED" | "INVALID_REQUEST" | "AUTHENTICATION" |
-        "RATE_LIMITED" | "TIMEOUT" | "OFFLINE" | "INVALID_RESPONSE" |
-        "CANCELLED" | "PROVIDER_ERROR",
-  error: string
-}
+Run (compiles `dist-electron` first):
 
+```powershell
+$env:FLOWY_DEEPGRAM_API_KEY = "paste-your-key-here"
+npm run eval:stt -- --data data
+npm run eval:stt -- --data data --keyterms off
+npm run eval:stt -- --data data --keyterm-file keyterms.txt --out results-on.csv
 ```
 
-Current limits:
+```bat
+set FLOWY_DEEPGRAM_API_KEY=paste-your-key-here
+npm run eval:stt -- --data data
+```
 
-* Recording duration: up to 30 seconds (`30,000 ms`).
-* Audio payload size: `3,244` bytes (~0.1s minimum WAV) to `5 MiB` maximum.
-* Provider timeout: 15 seconds (`15,000 ms`).
-* Transcript output: trimmed and capped at `2,000` characters to match **Ask Flowy** input limits.
-* Concurrency: one active transcription job per renderer; starting a new job or navigating/closing the window aborts any pending request.
+Options:
 
-## Audio capture and privacy
+* `--data <dir>`: required.
+* `--keyterms on|off`: default `on`. `off` sends no key terms at all, built-in app names included.
+* `--keyterm-file <txt>`: one key term (for example a routine name) per line. Used when key terms are on.
+* `--out <csv>`: default `eval-stt-results.csv`.
+* `--dry-run`: see below.
 
-Microphone audio is buffered only in memory during an active recording session and is never written to disk by the renderer or main process. Stopping, cancelling, or unmounting the component immediately stops all `MediaStream` audio tracks so the Windows microphone indicator turns off.
+CSV columns: `condition`, `clip`, `keyterms`, `reference`, `hypothesis`, `wer`, `substitutions`, `deletions`, `insertions`, `refWords`, `partialLatencyMedianMs`, `partialLatencyP95Ms`, `finalLatencyMedianMs`, `audioSec`, `wallSec`, `rtf`. The console also prints a per-condition summary with clip count, mean WER, pooled WER (total errors over total reference words), and median partial latency.
 
-Only the recorded audio clip (and optional two-letter language hint) is sent to Groq’s transcription endpoint when the user stops recording. API keys are read exclusively in Electron main and are never logged or exposed to the renderer. Raw provider error bodies are logged only in the main process console and mapped to sanitized UI messages.
+WER is word-level Levenshtein after normalization: lowercase, every character that is not a letter or digit becomes a space, whitespace collapsed. Punctuation and casing never count as errors. Digits versus spelled-out numbers do. Reference and hypothesis use the same rule in every condition.
+
+Latency uses the definition above. Audio is sent in real time (100 ms every 100 ms), so `rtf` is `wallSec / audioSec` and is about 1 by construction. It does not measure how fast the recognizer is. `wallSec` is measured from the first frame to the end of Stop and excludes connect time.
+
+Caveat for the report: file-based evaluation bypasses the app's microphone processing (noise suppression, auto gain), so results describe the recognizer on the recorded audio, not the full in-app capture chain.
+
+### Dry run
+
+`--dry-run` is a self-test of the script only. It uses a fake provider that echoes the reference text with fixed latencies, with no network and no key. The output file is named `eval-stt-DRY-RUN.csv` (a custom `--out` must contain `DRY-RUN`), every hypothesis is prefixed `[DRY RUN]`, and a banner is printed. Never report dry-run output as results.
+
+## Smoke test
+
+`scripts/deepgram-smoke.cjs` streams one clip through the provider and prints each event. Build first (`npm run build:electron`).
+
+```powershell
+$env:FLOWY_DEEPGRAM_API_KEY = "paste-your-key-here"
+node scripts/deepgram-smoke.cjs path\to\clip.wav
+```
+
+The clip must be 16 kHz mono PCM16 WAV with a 44-byte header. It sends the key terms `Start Work` and `Spotify`.
+
+## Tests
+
+```bash
+npm run test:stt
+```
+
+Compiles `dist-electron` and runs `tests/stt*.spec.cjs` with `node:test`.
 
 ## Troubleshooting
 
-* **Microphone button disabled (`FLOWY_GROQ_API_KEY belum diatur`)**: Set `FLOWY_GROQ_API_KEY` in the same terminal environment that launches Electron, then restart.
-* **Authentication error (`API key Groq tidak valid atau ditolak`)**: Verify the `gsk_...` key in Groq Console and ensure no extra quotes or spaces were included.
-* **Rate limited**: Wait for Groq quota reset or check usage limits in Groq Console. Flowy does not auto-retry.
-* **Recording too short**: Speak for at least 1 second before stopping the recording.
-* **Microphone permission denied**: Enable desktop app microphone access in Windows Privacy & Security settings and ensure no other app holds exclusive device control.
-* **Offline / timeout**: Check internet access to `api.groq.com` and retry.
-* **Browser preview**: Voice input requires the Electron desktop app because microphone IPC and API credentials live in the main process.
+* **Voice start fails, message names `FLOWY_DEEPGRAM_API_KEY`**: set the variable in the same terminal that launches Electron, then restart.
+* **Key invalid or rejected**: check the key in the Deepgram console and that no quotes or spaces were included.
+* **Connection lost**: check internet access to `api.deepgram.com`. Use **Use this text** to keep what was captured.
+* **Speech service error with HTTP 400**: Deepgram rejected the request parameters. Try `FLOWY_DEEPGRAM_MODEL=nova-2` (key terms are then sent as `keywords`). The `errorMessage` in the session log has the details.
+* **Microphone permission denied**: enable microphone access for desktop apps in Windows Privacy & Security, and make sure no other app holds exclusive control.
+* **Browser preview**: voice input needs the Electron app, because the key and the WebSocket live in the main process.
 
-## Development and validation
+## Pending checks
 
-```bash
-npm run typecheck
-npm run build:renderer
-npm run build:electron
+These have not been run yet and need a person with a real key and microphone:
 
-```
-
-Manual smoke test checklist:
-
-1. Start Electron with `FLOWY_GROQ_API_KEY` set and confirm the microphone button in **Ask Flowy** is enabled.
-2. Record a spoken command (Indonesian or English), stop recording, and confirm the transcript appears in the **Ask Flowy** text box without auto-running any routine.
-3. Click **Cancel** during both recording and transcribing states and verify the Windows microphone tray indicator turns off immediately and no late text appears.
-4. Record silence for 2 seconds and verify an actionable empty-speech message is displayed cleanly.
-
-## Adding another provider
-
-Implement the `SttProvider` interface (`name`, `isConfigured()`, `transcribe(input)`) in `electron/backend/stt/providers/`, map failures to `SttProviderError` codes, and inject the provider into `SttManager` in `electron/backend/stt/sttManager.ts`. A local offline `whisper.cpp` adapter can follow the same contract without changing IPC or renderer components.
+1. Run `node scripts/deepgram-smoke.cjs <16 kHz mono WAV>` with a real key to confirm Deepgram accepts `keyterm` with `language=id`. If it fails with HTTP 400, set `FLOWY_DEEPGRAM_MODEL=nova-2` (key terms are then sent as `keywords=<term>:2`) and run it again.
+2. Manual in-app checks: live words appear while speaking, pause after 2 s, resume appends words, Stop routes the text, and Connection lost shows **Use this text** and **Discard** that behave as described above.
+3. A real-clip `npm run eval:stt` run on recorded clips (no `--dry-run`).

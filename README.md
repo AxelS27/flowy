@@ -25,4 +25,15 @@ npm run dev
 
 The optional `FLOWY_GEMINI_MODEL` setting defaults to `gemini-2.5-flash`. Never put the key in a `VITE_*` variable or commit it. Free-tier models and quotas are controlled by Google and may change.
 
+## Voice input setup
+
+Voice input streams your microphone to Deepgram and shows words live. Set the key before launching Flowy:
+
+```powershell
+$env:FLOWY_DEEPGRAM_API_KEY = "paste-your-key-here"
+npm run electron:dev
+```
+
+Optional: `FLOWY_DEEPGRAM_MODEL` (default `nova-3`) and `FLOWY_STT_LOG_TRANSCRIPTS=1`. Do not put the key in `.env` for published builds, because `.env` is bundled into the installer. See [Speech-to-text](docs/STT.md).
+
 See [AI workspace routing](docs/AI_ROUTING.md) for architecture, privacy, security, troubleshooting, and development guidance. Backend execution details are in [docs/BACKEND.md](docs/BACKEND.md).

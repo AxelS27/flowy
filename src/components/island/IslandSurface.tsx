@@ -1,6 +1,8 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { AlertCircle, Check, CheckCircle2, Circle, Loader2, Mic, SkipForward, Square } from "lucide-react";
-import { IslandState, Routine } from "../../types";
+import { AlertCircle, Check, CheckCircle2, Circle, Loader2, Mic, Pause, SkipForward, Square } from "lucide-react";
+import { IslandState, IslandTranscript, Routine } from "../../types";
+import type { SttErrorCode } from "../../types/stt";
+import { LiveTranscript } from "./LiveTranscript";
 import "./island.css";
 
 interface IslandSurfaceProps {
@@ -15,13 +17,37 @@ interface IslandSurfaceProps {
   completedSteps: number[];
   skippedSteps: Record<number, string>;
   error: string;
+  errorCode?: SttErrorCode | null;
+  transcript?: IslandTranscript;
+  latencyMs?: number | null;
+  elapsedMs?: number;
   registerStep: (index: number, element: HTMLDivElement | null) => void;
   onStop: () => void;
   onStartVoice?: () => void;
   onStopListening?: () => void;
   onCancelVoice?: () => void;
   onSelectCandidate?: (routine: Routine) => void;
+  onUseCapturedText?: () => void;
+  onDiscardCapturedText?: () => void;
   onDismiss: () => void;
+}
+
+const WAVE_HEIGHTS = [8, 15, 20, 11, 22, 14, 9];
+const CONNECTION_ERROR_CODES: ReadonlySet<SttErrorCode> = new Set(["OFFLINE", "TIMEOUT", "CONNECTION_LOST"]);
+
+/** Short title for the voice-error state; the full message is shown as the caption. */
+function voiceErrorTitleFor(code: SttErrorCode | null | undefined): string {
+  if (code && CONNECTION_ERROR_CODES.has(code)) return "Connection lost";
+  // No code: a local failure (microphone, IPC) rather than the speech service.
+  return code ? "Speech service error" : "Voice input error";
+}
+
+/** "m:ss" elapsed, plus " · 0.3s" latency when known. Empty when there is nothing to show. */
+function formatLiveMeta(elapsedMs?: number, latencyMs?: number | null): string {
+  if (elapsedMs === undefined) return "";
+  const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
+  const clock = `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
+  return latencyMs == null ? clock : `${clock} · ${(latencyMs / 1000).toFixed(1)}s`;
 }
 
 /** Presentation only: changing the notch appearance never re-starts execution. */
@@ -37,10 +63,17 @@ export function IslandSurface({
   completedSteps,
   skippedSteps,
   error,
+  errorCode,
+  transcript,
+  latencyMs,
+  elapsedMs,
   registerStep,
   onStop,
   onStartVoice,
+  onStopListening,
   onSelectCandidate,
+  onUseCapturedText,
+  onDiscardCapturedText,
   onDismiss,
 }: IslandSurfaceProps) {
   const reducedMotion = useReducedMotion();
@@ -53,6 +86,30 @@ export function IslandSurface({
 
   const transition = { duration: reducedMotion ? 0 : 0.14 };
   const contentAnimation = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition };
+
+  const finalText = transcript?.finalText ?? "";
+  const interimText = transcript?.interimText ?? "";
+  const hasText = !!(finalText.trim() || interimText.trim());
+  const meta = formatLiveMeta(elapsedMs, latencyMs);
+  const voiceErrorTitle = voiceErrorTitleFor(errorCode);
+  const wave = (
+    <div className="island-wave" aria-hidden="true">
+      {WAVE_HEIGHTS.map((height, index) => (
+        <motion.span
+          key={index}
+          style={{ height }}
+          animate={reducedMotion ? undefined : { height: [height * 0.25, height, height * 0.45, height * 0.8, height * 0.25] }}
+          transition={{ duration: 0.6 + index * 0.06, repeat: Infinity, ease: "easeInOut" }}
+        />
+      ))}
+    </div>
+  );
+  const stopPill = (
+    <button type="button" className="island-pill-btn" onClick={() => onStopListening?.()} title="Stop and run">
+      <Square size={9} fill="currentColor" />
+      <span>Stop</span>
+    </button>
+  );
 
   return (
     <div className={`flex items-start justify-center select-none pointer-events-none ${standalone ? "w-full h-full" : "w-full"}`}>
@@ -99,22 +156,67 @@ export function IslandSurface({
               </motion.div>
             )}
 
-            {state === "listening" && (
+            {state === "listening" && !hasText && (
               <motion.div key="listening" {...contentAnimation} className="island-compact">
                 <div className="island-icon island-blue"><Mic size={15} /></div>
                 <div className="island-copy">
                   <p className="island-title">Listening...</p>
                   <p className="island-caption">{subtitle || "Speak your command"}</p>
                 </div>
-                <div className="island-wave" aria-hidden="true">
-                  {[8, 15, 20, 11, 22, 14, 9].map((height, index) => (
-                    <motion.span
-                      key={index}
-                      style={{ height }}
-                      animate={reducedMotion ? undefined : { height: [height * 0.25, height, height * 0.45, height * 0.8, height * 0.25] }}
-                      transition={{ duration: 0.6 + index * 0.06, repeat: Infinity, ease: "easeInOut" }}
-                    />
-                  ))}
+                {meta && <span className="island-meta">{meta}</span>}
+                {wave}
+              </motion.div>
+            )}
+
+            {state === "listening" && hasText && (
+              <motion.div key="listening-text" {...contentAnimation} className="island-live">
+                <div className="island-header">
+                  <div className="island-icon island-blue"><Mic size={15} /></div>
+                  <div className="island-copy">
+                    <p className="island-title">Listening...</p>
+                  </div>
+                  {meta && <span className="island-meta">{meta}</span>}
+                  {wave}
+                  {stopPill}
+                </div>
+                <LiveTranscript finalText={finalText} interimText={interimText} mode="follow" lines={2} />
+              </motion.div>
+            )}
+
+            {state === "paused" && (
+              <motion.div key="paused" {...contentAnimation} className="island-live">
+                <div className="island-header">
+                  <div className="island-icon island-amber"><Pause size={14} fill="currentColor" /></div>
+                  <div className="island-copy">
+                    <p className="island-title">Paused · speak to continue</p>
+                  </div>
+                  {meta && <span className="island-meta">{meta}</span>}
+                  <div className="island-wave is-flat" aria-hidden="true">
+                    {WAVE_HEIGHTS.map((_, index) => <span key={index} />)}
+                  </div>
+                  {stopPill}
+                </div>
+                <LiveTranscript finalText={finalText} interimText={interimText} mode="scroll" lines={4} />
+              </motion.div>
+            )}
+
+            {state === "voice-error" && (
+              <motion.div key="voice-error" {...contentAnimation} role="alert" className="island-live">
+                <div className="island-header">
+                  <div className="island-icon island-red"><AlertCircle size={15} /></div>
+                  <div className="island-copy">
+                    <p className="island-title">{voiceErrorTitle}</p>
+                    {error && <p className="island-caption" title={error}>{error}</p>}
+                  </div>
+                </div>
+                <LiveTranscript finalText={finalText} interimText={interimText} mode="follow" lines={2} />
+                <div className="island-actions">
+                  <button type="button" className="island-pill-btn" disabled={!finalText.trim()} onClick={() => onUseCapturedText?.()}>
+                    Use this text
+                  </button>
+                  <button type="button" className="island-pill-btn" onClick={() => onDiscardCapturedText?.()}>
+                    Discard
+                  </button>
                 </div>
               </motion.div>
             )}
@@ -124,7 +226,9 @@ export function IslandSurface({
                 <div className="island-icon"><Loader2 size={15} className="animate-spin text-white" /></div>
                 <div className="island-copy">
                   <p className="island-title">Thinking...</p>
-                  <p className="island-caption">{subtitle || routine?.name || "Matching your command"}</p>
+                  <p className="island-caption island-caption-tail">
+                    <span dir="ltr">{subtitle || routine?.name || "Matching your command"}</span>
+                  </p>
                 </div>
               </motion.div>
             )}

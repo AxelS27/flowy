@@ -1,6 +1,7 @@
 import { FC, useState, useEffect, useRef } from "react";
 import { IslandSurface } from "./IslandSurface";
-import { Routine, IslandState } from "../../types";
+import { Routine, IslandState, IslandTranscript } from "../../types";
+import type { SttErrorCode } from "../../types/stt";
 import { sound } from "../../utils/soundEffects";
 
 // UI dwell times only. Backend actions are never delayed for presentation.
@@ -13,11 +14,18 @@ interface DynamicIslandProps {
   state?: IslandState;
   subtitle?: string;
   externalError?: string;
+  /** Speech error code for the voice-error state; decides "Connection lost" vs a service error. */
+  externalErrorCode?: SttErrorCode | null;
+  transcript?: IslandTranscript;
+  latencyMs?: number | null;
+  elapsedMs?: number;
   onStateChange?: (state: IslandState) => void;
   onStartVoice?: () => void;
   onStopListening?: () => void;
   onCancelVoice?: () => void;
   onSelectCandidate?: (routine: Routine) => void;
+  onUseCapturedText?: () => void;
+  onDiscardCapturedText?: () => void;
   isStandaloneWindow?: boolean;
 }
 
@@ -32,7 +40,12 @@ const stateDimensions: Record<
   executing: { width: 390, height: 156, borderRadius: 24 },
   completed: { width: 320, height: 56, borderRadius: 22 },
   failed: { width: 390, height: 148, borderRadius: 24 },
+  paused: { width: 420, height: 150, borderRadius: 24 },
+  "voice-error": { width: 420, height: 146, borderRadius: 24 },
 };
+
+// "listening" grows once words arrive, to fit two lines of live transcript and a Stop pill.
+const listeningWithTextDimensions = { width: 420, height: 96, borderRadius: 24 };
 
 export const DynamicIsland: FC<DynamicIslandProps> = ({
   activeRoutine,
@@ -40,11 +53,17 @@ export const DynamicIsland: FC<DynamicIslandProps> = ({
   state: externalState,
   subtitle,
   externalError,
+  externalErrorCode,
+  transcript,
+  latencyMs,
+  elapsedMs,
   onStateChange,
   onStartVoice,
   onStopListening,
   onCancelVoice,
   onSelectCandidate,
+  onUseCapturedText,
+  onDiscardCapturedText,
   isStandaloneWindow = false,
 }) => {
   const [internalState, setInternalState] = useState<IslandState>(externalState || "idle");
@@ -106,11 +125,15 @@ export const DynamicIsland: FC<DynamicIslandProps> = ({
   }, [activeRoutine]);
 
   // Sound effects & state lifecycle
+  const prevStateRef = useRef<IslandState | null>(null);
   useEffect(() => {
     clearAllTimers();
+    const prevState = prevStateRef.current;
+    prevStateRef.current = state;
 
     if (state === "listening") {
-      sound.playWakeChime();
+      // Resuming speech after an auto-pause is the same session: no new wake chime.
+      if (prevState !== "paused") sound.playWakeChime();
       setCurrentStepIndex(0);
       setCompletedSteps([]);
     } else if (state === "executing") {
@@ -215,9 +238,11 @@ export const DynamicIsland: FC<DynamicIslandProps> = ({
     return 78 + Math.min(Math.max(stepCount, 1), 4) * 30;
   };
 
+  const hasTranscriptText = !!(transcript?.finalText.trim() || transcript?.interimText.trim());
+  const baseDim = state === "listening" && hasTranscriptText ? listeningWithTextDimensions : stateDimensions[state];
   const currentDim = {
-    ...stateDimensions[state],
-    height: state === "executing" ? getExecutingHeight() : stateDimensions[state].height,
+    ...baseDim,
+    height: state === "executing" ? getExecutingHeight() : baseDim.height,
   };
 
   useEffect(() => {
@@ -238,12 +263,18 @@ export const DynamicIsland: FC<DynamicIslandProps> = ({
       completedSteps={completedSteps}
       skippedSteps={skippedSteps}
       error={externalError || runError}
+      errorCode={externalErrorCode}
+      transcript={transcript}
+      latencyMs={latencyMs}
+      elapsedMs={elapsedMs}
       registerStep={(index, element) => { stepItemRefs.current[index] = element; }}
       onStop={() => { if (activeRunIdRef.current) window.electronAPI?.cancelRoutine(activeRunIdRef.current); }}
       onStartVoice={onStartVoice}
       onStopListening={onStopListening}
       onCancelVoice={onCancelVoice}
       onSelectCandidate={onSelectCandidate}
+      onUseCapturedText={onUseCapturedText}
+      onDiscardCapturedText={onDiscardCapturedText}
       onDismiss={() => setState("idle")}
     />
   );

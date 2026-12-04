@@ -1,11 +1,9 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { Routine, IslandStatusData, RoutineStep } from "./types";
 import { AiConfigurationStatus, RouteRequest, RouteResult } from "./backend/ai/types";
-import {
-  SttConfiguration,
-  SttTranscribeRequest,
-  SttTranscribeResponse,
-} from "./backend/stt/types";
+import type { SttConfiguration, SttErrorCode } from "./backend/stt/types";
+import type { SttStreamUpdate } from "./backend/stt/streamTypes";
+import type { SttStreamStartRequest, SttStreamStartResponse, SttStreamStopResponse } from "./backend/stt/sttStreamManager";
 
 export type { Routine, RoutineStep, IslandStatusData };
 
@@ -33,6 +31,10 @@ const electronAPI = {
     candidates?: Routine[];
     subtitle?: string;
     error?: string;
+    errorCode?: SttErrorCode | null;
+    transcript?: { finalText: string; interimText: string };
+    latencyMs?: number | null;
+    elapsedMs?: number;
   }) => ipcRenderer.send("island:sync", payload),
   sendIslandAction: (action: string) =>
     ipcRenderer.send("island:action", action),
@@ -46,6 +48,10 @@ const electronAPI = {
       candidates?: Routine[];
       subtitle?: string;
       error?: string;
+      errorCode?: SttErrorCode | null;
+      transcript?: { finalText: string; interimText: string };
+      latencyMs?: number | null;
+      elapsedMs?: number;
     }) => void
   ) => {
     const handler = (_: any, payload: any) => callback(payload);
@@ -94,10 +100,23 @@ const electronAPI = {
   // Speech to Text (STT)
   getSttConfiguration: (): Promise<SttConfiguration> =>
     ipcRenderer.invoke("stt:configuration"),
-  transcribeSpeech: (request: SttTranscribeRequest): Promise<SttTranscribeResponse> =>
-    ipcRenderer.invoke("stt:transcribe", request),
-  cancelSpeechTranscribe: (requestId: string) =>
-    ipcRenderer.send("stt:cancel", requestId),
+
+  // Live streaming. Note: the manager emits the first "connecting" update synchronously
+  // inside start(), so it can reach onSpeechStreamUpdate BEFORE startSpeechStream resolves with
+  // its sessionId; listeners must accept an update whose sessionId they have not stored yet.
+  startSpeechStream: (req: SttStreamStartRequest): Promise<SttStreamStartResponse> =>
+    ipcRenderer.invoke("stt:stream:start", req),
+  sendSpeechAudio: (sessionId: string, frame: ArrayBuffer) =>
+    ipcRenderer.send("stt:stream:audio", sessionId, frame),
+  stopSpeechStream: (sessionId: string): Promise<SttStreamStopResponse> =>
+    ipcRenderer.invoke("stt:stream:stop", sessionId),
+  cancelSpeechStream: (sessionId: string) =>
+    ipcRenderer.send("stt:stream:cancel", sessionId),
+  onSpeechStreamUpdate: (callback: (u: SttStreamUpdate) => void) => {
+    const handler = (_: any, u: SttStreamUpdate) => callback(u);
+    ipcRenderer.on("stt:stream:update", handler);
+    return () => ipcRenderer.removeListener("stt:stream:update", handler);
+  },
 
   // App Updater (GitHub Releases)
   getUpdaterStatus: () => ipcRenderer.invoke("updater:get-status"),

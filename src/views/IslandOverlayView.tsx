@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { DynamicIsland } from "../components";
-import { Routine, IslandState } from "../types";
+import { Routine, IslandState, IslandTranscript } from "../types";
+import type { SttErrorCode } from "../types/stt";
 
 export function IslandOverlayView() {
   const [islandState, setIslandState] = useState<IslandState>("idle");
@@ -8,6 +9,10 @@ export function IslandOverlayView() {
   const [candidates, setCandidates] = useState<Routine[]>([]);
   const [subtitle, setSubtitle] = useState<string | undefined>(undefined);
   const [externalError, setExternalError] = useState<string | undefined>(undefined);
+  const [externalErrorCode, setExternalErrorCode] = useState<SttErrorCode | null | undefined>(undefined);
+  const [transcript, setTranscript] = useState<IslandTranscript | undefined>(undefined);
+  const [latencyMs, setLatencyMs] = useState<number | null | undefined>(undefined);
+  const [elapsedMs, setElapsedMs] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     const api = window.electronAPI;
@@ -18,6 +23,10 @@ export function IslandOverlayView() {
       setCandidates([]);
       setSubtitle(undefined);
       setExternalError(undefined);
+      setExternalErrorCode(undefined);
+      setTranscript(undefined);
+      setLatencyMs(undefined);
+      setElapsedMs(undefined);
       setIslandState("executing");
     });
 
@@ -27,6 +36,10 @@ export function IslandOverlayView() {
       setCandidates(payload.candidates || []);
       setSubtitle(payload.subtitle);
       setExternalError(payload.error);
+      setExternalErrorCode(payload.errorCode);
+      setTranscript(payload.transcript);
+      setLatencyMs(payload.latencyMs);
+      setElapsedMs(payload.elapsedMs);
     });
 
     return () => {
@@ -43,9 +56,15 @@ export function IslandOverlayView() {
         state={islandState}
         subtitle={subtitle}
         externalError={externalError}
+        externalErrorCode={externalErrorCode}
+        transcript={transcript}
+        latencyMs={latencyMs}
+        elapsedMs={elapsedMs}
         onStartVoice={() => window.electronAPI?.sendIslandAction?.("start-voice")}
         onStopListening={() => window.electronAPI?.sendIslandAction?.("stop-listening")}
         onCancelVoice={() => window.electronAPI?.sendIslandAction?.("cancel-voice")}
+        onUseCapturedText={() => window.electronAPI?.sendIslandAction?.("use-captured-text")}
+        onDiscardCapturedText={() => window.electronAPI?.sendIslandAction?.("discard-captured-text")}
         onSelectCandidate={(routine) =>
           window.electronAPI?.sendIslandAction?.(`select-routine:${routine.id}`)
         }
