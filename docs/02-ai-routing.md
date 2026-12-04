@@ -1,28 +1,26 @@
-# AI workspace routing
+> Navigation: [<- 01 Speech-to-Text](01-speech-to-text.md) | [Docs Home](README.md) | [03 Action Blocks ->](03-action-blocks.md)
 
-Flowy’s **Ask Flowy** chat lets a user describe what they want to do and asks Gemini to recommend one existing enabled routine. In this feature, “workspace” means a saved Flowy routine, not a Windows virtual desktop.
+# 02 - AI Routing
 
-The AI never creates actions and never executes a routine. The user must review the local routine card and press **Run routine**. Existing execution validation and confirmations remain authoritative.
+Flowy's AI router takes a spoken transcript from [01 - Speech-to-Text](01-speech-to-text.md) (or a typed request) and matches it to one existing enabled routine using **Gemini** (`gemini-2.5-flash`) with an optional **Groq** fallback (`FLOWY_GROQ_API_KEY`) when Gemini is rate-limited or busy.
+
+The AI never creates actions and never executes a routine directly. Every returned routine ID is strictly validated against the submitted allowlist in Electron main before handing off to [04 - Windows Backend](04-windows-backend.md).
 
 ## What you must provide
 
-You need a Gemini Developer API key. A Google account and an API key from Google AI Studio are the only required values for the default setup.
+You need a Gemini Developer API key from Google AI Studio (and optionally a Groq API key for automatic fallback).
 
-1. Open [Google AI Studio API keys](https://aistudio.google.com/app/apikey).
-2. Create or select a Google Cloud project and create an API key.
-3. Before launching Flowy, set this environment variable:
+1. Open [Google AI Studio API keys](https://aistudio.google.com/app/apikey) and create a key.
+2. Copy `.env.example` to `.env` in the project root (or set environment variables before launching Flowy):
 
-```text
+```env
 FLOWY_GEMINI_API_KEY=your_real_api_key_here
-```
-
-Flowy defaults to `gemini-2.5-flash`. To choose another Gemini model that supports JSON structured output, optionally set:
-
-```text
 FLOWY_GEMINI_MODEL=gemini-2.5-flash
+# Optional fallback when Gemini is busy or rate-limited:
+FLOWY_GROQ_API_KEY=your_groq_key_here
 ```
 
-Do not add either value to `VITE_*`, React code, Git, screenshots, or renderer localStorage. Vite variables are bundled into the renderer and are not secret.
+`electron/main.ts` automatically loads `.env` from the project root if variables are not already set in your terminal. Do not put keys in `VITE_*`, React code, Git, screenshots, or renderer localStorage. Remove real keys from `.env` before publishing public installers.
 
 ### Launch examples
 
@@ -140,10 +138,10 @@ Failure:
 
 Current limits:
 
-- Command: 1–2,000 trimmed characters.
-- Candidates: 1–100 unique routines.
+- Command: 1-2,000 trimmed characters.
+- Candidates: 1-100 unique routines.
 - ID: 128 characters; name: 160; description: 500; category: 50.
-- Ambiguous result: 2–5 unique supplied IDs.
+- Ambiguous result: 2-5 unique supplied IDs.
 - Provider timeout: 15 seconds.
 - Provider response: 32 KiB.
 - One pending route request per main renderer. A later request aborts the earlier request.
@@ -194,6 +192,10 @@ For a live routing smoke test, set the API key, run `npm run dev`, enter a phras
 
 Implement an adapter matching the `routeWithGemini` role: accept bounded text, metadata and an `AbortSignal`; return untrusted structured output; never execute actions. Add provider configuration in Electron main, map errors to the existing safe codes, and keep `router.ts` as the provider-independent validation boundary. Ollama is a likely future local-only option.
 
-## Not implemented
+## Future Work
 
-Real speech recognition, wake-word detection, automatic activation, conversational memory, AI-created actions/scripts, embeddings, cloud routine storage, in-app API-key management and a local Ollama adapter remain future work.
+Wake-word detection, conversational memory, AI-created actions/scripts, embeddings, cloud routine storage, OS-protected in-app API-key management, and a local Ollama adapter remain future work.
+
+---
+
+Navigation: [<- 01 Speech-to-Text](01-speech-to-text.md) | [Docs Home](README.md) | [03 Action Blocks ->](03-action-blocks.md)

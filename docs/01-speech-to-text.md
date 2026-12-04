@@ -1,10 +1,12 @@
-# Speech-to-Text (STT) voice input
+> Navigation: [Docs Home](README.md) | [02 AI Routing ->](02-ai-routing.md)
 
-Flowy's voice input is live. Words appear while you are still speaking, in the Dynamic Island and under the landing page's **Talk to Flowy** button. Audio is streamed to Deepgram (Nova-3, `language=id`) over a WebSocket opened from Electron main.
+# 01 - Speech-to-Text (STT)
+
+Flowy's voice input is live. Words appear while you are still speaking, in the Dynamic Island and under the landing page's **Talk to Flowy** button, alongside a real-time 7-band FFT microphone waveform. Audio is streamed to Deepgram (Nova-3, `language=id`) over a WebSocket opened from Electron main.
 
 Speech recognition is done by an external API (Deepgram) under the lecturer's approval. Cite this in the report's scope.
 
-Voice input only produces text. When you press Stop, the text goes to the existing AI router, then the usual confirmation flow. A pause never routes or runs anything.
+Voice input only produces text. When you press Stop, the text goes to the [AI Router](02-ai-routing.md) (Gemini with Groq fallback), then executes or asks you to disambiguate. A pause never routes or runs anything.
 
 ## Keys and environment
 
@@ -95,9 +97,10 @@ IPC (`electron/ipc/sttIpc.ts`, main-frame sender checks, one active session per 
 
 Renderer:
 
-* `src/components/stt/StreamingAudioCapture.ts` and `pcmCaptureWorklet.js`: mic capture, downsampling to 16 kHz PCM16, mic track cleanup, and a report when the mic track ends on its own (device unplugged). The worklet node is routed through a zero-gain node to the destination so the audio engine keeps running it, silently.
+* `src/components/stt/StreamingAudioCapture.ts` and `pcmCaptureWorklet.js`: mic capture (respecting the selected `micDeviceId` from Settings with automatic fallback to System Default), downsampling to 16 kHz PCM16, 7-band voice FFT analysis at 25 fps (deduplicated to 0 IPC/sec during silence), `startMicLevelTest` for the Settings mic test, mic track cleanup, and disconnect detection when a mic is unplugged mid-session.
 * `src/components/stt/useStreamingSpeech.ts`: hook used by `MainAppView`, the only consumer.
-* `src/components/island/`: `IslandSurface.tsx`, `DynamicIsland.tsx`, `LiveTranscript.tsx`, `island.css` render the live, paused, thinking, and voice-error states. The voice-error title comes from the error code carried in the `island:sync` payload (`errorCode`).
+* `src/components/island/`: `IslandSurface.tsx`, `DynamicIsland.tsx`, `LiveTranscript.tsx`, `island.css` render the live, paused, thinking, and voice-error states with a single anti-flicker container for `listening`/`paused` and real-time waveform bars. The voice-error title comes from the error code carried in the `island:sync` payload (`errorCode`).
+* `src/components/settings/SettingsTab.tsx`: microphone device selector (auto-refreshes on device plug/unplug) and local 7-bar live mic test.
 
 ### Key terms
 
@@ -213,10 +216,12 @@ Compiles `dist-electron` and runs `tests/stt*.spec.cjs` with `node:test`.
 * **Microphone permission denied**: enable microphone access for desktop apps in Windows Privacy & Security, and make sure no other app holds exclusive control.
 * **Browser preview**: voice input needs the Electron app, because the key and the WebSocket live in the main process.
 
-## Pending checks
+## Verification Notes
 
-These have not been run yet and need a person with a real key and microphone:
+- Live Deepgram handshake (`nova-3`, `language=id`, `keyterm`) has been verified with a real API key.
+- Unit tests (`npm run test:stt`) cover 56 test cases across provider URL/message parsing, session state machine, transcript tracker, pause detection, latency calculation, key terms, and WER.
+- For academic WER benchmarking, record real test clips and run `npm run eval:stt` (without `--dry-run`).
 
-1. Run `node scripts/deepgram-smoke.cjs <16 kHz mono WAV>` with a real key to confirm Deepgram accepts `keyterm` with `language=id`. If it fails with HTTP 400, set `FLOWY_DEEPGRAM_MODEL=nova-2` (key terms are then sent as `keywords=<term>:2`) and run it again.
-2. Manual in-app checks: live words appear while speaking, pause after 2 s, resume appends words, Stop routes the text, and Connection lost shows **Use this text** and **Discard** that behave as described above.
-3. A real-clip `npm run eval:stt` run on recorded clips (no `--dry-run`).
+---
+
+Navigation: [Docs Home](README.md) | [02 AI Routing ->](02-ai-routing.md)

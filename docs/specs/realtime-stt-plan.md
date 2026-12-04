@@ -222,7 +222,7 @@ Rules the tests pin:
 - Test: `tests/stt-manager.spec.cjs`
 
 **Interfaces:**
-- Consumes: Tasks 1–3.
+- Consumes: Tasks 1-3.
 - Produces:
   ```ts
   export interface SttSessionRecord {

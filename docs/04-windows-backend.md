@@ -1,16 +1,16 @@
-# Windows block backend
+> Navigation: [<- 03 Action Blocks](03-action-blocks.md) | [Docs Home](README.md) | [05 Dynamic Island ->](05-dynamic-island.md)
+
+# 04 - Windows Backend
 
 ## Architecture
 
-Flowy is a local desktop utility. There is no HTTP server, cloud dependency or
-privileged background service. Electron main owns routine execution; renderers
-only submit structured requests and display progress.
+Flowy is a local desktop utility with no local HTTP server or privileged background service. Electron main owns routine execution, speech streaming, AI routing, settings persistence, and auto-updates; renderers only submit structured requests and display progress.
 
-```
-Editor / Island
-  -> context-isolated preload
-  -> trusted IPC
-  -> ExecutionEngine
+```text
+MainAppView / Dynamic Island (renderer)
+  -> context-isolated preload (electron/preload.ts)
+  -> trusted IPC (electron/ipc/)
+  -> ExecutionEngine (electron/backend/engine.ts)
       -> validate + prepare the entire routine
       -> run blocks sequentially with AbortSignal
       -> category action handlers
@@ -19,43 +19,32 @@ Editor / Island
           -> PowerShell only for explicit user scripts
 ```
 
-### Modules
+### Core Modules
 
-- `electron/backend/engine.ts`: global single-run ownership, preflight,
-  idempotency, progress, cancellation and shutdown.
+- `electron/main.ts`: local `.env` loader, single-instance lock, tray startup, global master hotkey registration, and pre-warming of the hidden celebration overlay window.
+- `electron/settings.ts` & `electron/ipc/settingsIpc.ts`: persists `islandIdleMode`, `masterHotkey`, and `micDeviceId` in `userData/flowy-settings.json`.
+- `electron/updater.ts` & `electron/ipc/updaterIpc.ts`: checks and downloads GitHub Releases via `electron-updater`.
+- `electron/backend/engine.ts`: global single-run ownership, preflight, idempotency, progress, cancellation, and shutdown.
 - `electron/backend/validation.ts`: bounded inputs and legacy block mapping.
-- `electron/backend/actions/`: audio/focus, apps, web, files, utilities and
-  system handlers. Each handler prepares validated values before it executes.
-- `electron/backend/runtime.ts`: abortable waits, parented native dialogs and
-  bounded command execution.
-- `electron/backend/native.ts`: JSON stdin/stdout protocol, helper timeout,
-  cancellation, bounded output and error translation.
-- `native/Flowy.Windows/Program.cs`: Core Audio COM, Windows UI Automation,
-  normal app close/launch and Windows filesystem moves.
+- `electron/backend/actions/`: audio/focus, apps, web, files, utilities, and system handlers. Each handler prepares validated values before it executes.
+- `electron/backend/runtime.ts`: abortable waits, parented native dialogs, and bounded command execution.
+- `electron/backend/native.ts`: JSON stdin/stdout protocol, helper timeout, cancellation, bounded output, and error translation.
+- `native/Flowy.Windows/Program.cs`: Core Audio COM, Windows UI Automation, normal app close/launch, and Windows filesystem moves.
 - `electron/ipc/trust.ts`: own top-level renderer and application URL checks.
 
-Adding a block requires a stable catalog ID, a registered handler and editor
-fields. A missing handler fails preflight rather than pretending to succeed.
+Adding a block requires a stable catalog ID, a registered handler, and editor fields. A missing handler fails preflight rather than pretending to succeed.
 
-## AI text routing and planned voice input
+## Voice & AI Routing Integration
 
-The home screen implements text-based workspace routing through Gemini:
+Live voice commands flow through the backend before reaching `ExecutionEngine`:
 
+```text
+Mic -> Deepgram Streaming STT -> AI Router (Gemini + Groq fallback) -> Routine Selection -> ExecutionEngine
 ```
-Ask Flowy text -> AI Router -> User confirmation -> Selected Routine -> ExecutionEngine
-```
 
-Electron main sends only enabled routine IDs, names, descriptions and categories.
-It validates structured output against those IDs, and the renderer rechecks the
-current enabled saved routine before the user can run it. The model cannot create
-or execute actions. Ambiguous, unmatched, stale, invalid and failed requests have
-no side effects. See [AI_ROUTING.md](AI_ROUTING.md) for setup, contracts, privacy,
-security, troubleshooting and provider-extension details.
+Electron main sends only enabled routine IDs, names, descriptions, categories, and step titles to the AI router. It validates structured output against the submitted ID allowlist, and the renderer rechecks the enabled routine before executing. Ambiguous, unmatched, invalid, and failed requests have no side effects.
 
-Speech recognition and wake-word detection are still planned and currently
-simulated in the Test Lab. A future speech recognizer can feed its transcript to
-the same router, but it must preserve explicit confirmation and all current
-validation boundaries.
+See [01 - Speech-to-Text](01-speech-to-text.md) and [02 - AI Routing](02-ai-routing.md) for full details.
 
 ## Execution contract
 
@@ -176,9 +165,6 @@ Notifications use a stable AUMID. Delivery remains best-effort: Windows DND,
 user settings and group policy can suppress a toast. Success means submission
 to the OS, not proof the user saw it.
 
-## Verification for this change
+---
 
-Build and renderer/Electron typecheck, small native read-only smoke checks
-(protocol/capabilities and audio state), catalog/handler coverage, and one native
-file-move smoke using a disposable temporary fixture. No Playwright suite,
-setting toggle, or risky system-action test is run for this change.
+Navigation: [<- 03 Action Blocks](03-action-blocks.md) | [Docs Home](README.md) | [05 Dynamic Island ->](05-dynamic-island.md)

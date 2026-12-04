@@ -1,4 +1,4 @@
-# Real-time streaming speech-to-text — design
+# Real-time streaming speech-to-text - design
 
 Date: 2026-12-04 · Branch: `feat-realtime-streaming-stt`
 
@@ -89,9 +89,9 @@ Flowy routines by voice.
 | | Approach | Trade-off |
 |---|---|---|
 | **A (chosen)** | Deepgram streaming WebSocket. Partial and final results arrive in about 0.3 s. | Needs a new key. Cloud service (lecturer approved). Indonesian quality must be measured. |
-| B | Keep Groq Whisper and re-send the growing buffer every ~1 s. | No new key, but 1–2 s lag, text that jumps around, and many requests that hit free-tier rate limits during user tests. |
+| B | Keep Groq Whisper and re-send the growing buffer every ~1 s. | No new key, but 1-2 s lag, text that jumps around, and many requests that hit free-tier rate limits during user tests. |
 | C | Hybrid: stream live with A, then re-transcribe with Groq on Stop. | Keeps the Whisper tuning but adds a wait after Stop and a second engine to explain. Not needed now that WER is measured on Deepgram itself. |
-| — | Local model (faster-whisper / wav2vec2 / sherpa-onnx). | Was required by the brief until the lecturer allowed external APIs. Heavier packaging and weaker streaming quality for Indonesian. |
+| - | Local model (faster-whisper / wav2vec2 / sherpa-onnx). | Was required by the brief until the lecturer allowed external APIs. Heavier packaging and weaker streaming quality for Indonesian. |
 
 The user picked A.
 
@@ -248,7 +248,7 @@ renderer: MainAppView ─► Island (via island:sync) + landing "Talk to Flowy" 
 ## Left to the builder
 
 - Using `ws` vs the `@deepgram/sdk` package. Either is fine if the provider stays Electron-free.
-- AudioWorklet details, frame size within 50–200 ms, and IPC throttling of updates (target ≥10
+- AudioWorklet details, frame size within 50-200 ms, and IPC throttling of updates (target ≥10
   updates/s, no UI jank).
 - **Verify early:** that `keyterm` is accepted for Nova-3 with `language=id` in streaming. If it
   isn't, report back before choosing a fallback, since the key-terms experiment depends on it.
