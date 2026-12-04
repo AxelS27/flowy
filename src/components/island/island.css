@@ -261,6 +261,98 @@
   overflow-wrap: anywhere;
 }
 
+/* Live speech: header row on top, transcript (and actions) below. */
+.island-live {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 18px;
+  height: 100%;
+}
+.island-live .island-header { min-height: 30px; }
+.island-live .island-wave { flex-shrink: 0; }
+
+.island-meta {
+  font-size: 11px;
+  color: var(--island-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.island-wave.is-flat span {
+  height: 3px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.island-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.island-pill-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.island-pill-btn:disabled:hover {
+  background: var(--island-surface);
+  border-color: var(--island-line);
+}
+.island-pill-btn:disabled:active { transform: none; }
+
+/* Thinking caption: keep the end of the transcript, ellipsis at the start. */
+.island-caption-tail {
+  direction: rtl;
+  text-align: left;
+}
+
+.island-transcript {
+  position: relative;
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 17px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* follow: bottom-aligned so the newest word is always visible; older lines slide off the top. */
+.island-transcript[data-mode="follow"] {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+.island-transcript[data-mode="scroll"] {
+  overflow-y: auto;
+  padding-right: 6px;
+}
+.island-transcript-final { color: #ffffff; }
+.island-transcript-interim { color: rgba(255, 255, 255, 0.45); }
+.island-transcript-ellipsis {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40px;
+  height: 17px;
+  color: #ffffff;
+  background: linear-gradient(to right, #000000 0, #000000 16px, rgba(0, 0, 0, 0) 40px);
+  pointer-events: none;
+}
+
+.island-scroll::-webkit-scrollbar { width: 4px; }
+.island-scroll::-webkit-scrollbar-track { background: transparent; }
+/* border: none overrides the app-wide light thumb border from index.css. */
+.island-scroll::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+}
+.island-scroll:hover::-webkit-scrollbar-thumb,
+.island-scroll.is-scrolling::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.35);
+}
+
 .island-ring-wrap {
   position: relative;
   width: 32px;
@@ -297,6 +389,12 @@
   border-radius: 50%;
   animation: island-sonar 1.2s ease-out 1;
   pointer-events: none;
+}
+
+.flowy-island[data-state="voice-error"] {
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.36),
+    inset 0 -1px 0 rgba(255, 69, 58, 0.28);
 }
 
 .flowy-island[data-state="listening"] .island-icon::after {

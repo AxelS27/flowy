@@ -376,8 +376,12 @@ export function MainAppView() {
   const routeCapturedText = useCallback(() => {
     // Only from voice-error, and only once per error (routeTranscript sets the request id).
     if (speechStatusRef.current !== "error" || voiceRequestIdRef.current) return;
-    void routeTranscript(speechFinalTextRef.current);
-  }, [routeTranscript]);
+    // Take the kept text, then leave the hook's error state so a later "Use this text" or the
+    // hotkey cannot act on the old error.
+    const text = speechFinalTextRef.current;
+    speech.cancel();
+    void routeTranscript(text);
+  }, [routeTranscript, speech.cancel]);
 
   // Mirror the streaming session onto the Island and the landing page.
   useEffect(() => {
