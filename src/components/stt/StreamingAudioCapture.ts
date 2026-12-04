@@ -143,12 +143,17 @@ export class StreamingAudioCapture {
         outputChannelCount: [1],
         channelCount: 1,
       });
+      let lastFrameWasSilent = false;
       node.port.onmessage = (event: MessageEvent<ArrayBuffer | null>) => {
         if (event.data instanceof ArrayBuffer) {
           onFrame(event.data);
         }
         if (analyser && freqData && onAudioLevels) {
-          onAudioLevels(extractVoiceBands(analyser, freqData));
+          const levels = extractVoiceBands(analyser, freqData);
+          const isSilent = levels.every((v) => v === 0);
+          if (isSilent && lastFrameWasSilent) return;
+          lastFrameWasSilent = isSilent;
+          onAudioLevels(levels);
         }
       };
       // Keep the node in a graph that reaches the destination so the engine keeps pulling it;

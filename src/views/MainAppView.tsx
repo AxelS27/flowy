@@ -40,13 +40,16 @@ export function MainAppView() {
   } = useRoutines();
 
   const { isMuted, toggleMute, isBgmOn, toggleBgm } = useSoundEffect();
+  const isWindowActiveRef = useRef(false);
 
   useEffect(() => {
     const api = window.electronAPI;
     let isActive = api?.isWindowActive ? false : document.visibilityState === "visible";
+    isWindowActiveRef.current = isActive;
 
     const applyActive = (active: boolean) => {
       isActive = active;
+      isWindowActiveRef.current = active;
       sound.syncBgmVisibility(active);
     };
 
@@ -131,12 +134,18 @@ export function MainAppView() {
     onAutoStopped: (text) => void routeTranscriptRef.current(text),
     onAudioLevels: (levels) => {
       window.electronAPI?.sendIslandAudioLevels?.(levels);
-      if (activeScreenRef.current === "home") {
+      if (isWindowActiveRef.current && activeScreenRef.current === "home") {
         setLandingAudioLevels(levels);
       }
     },
     deviceId: appSettings.micDeviceId,
   });
+
+  useEffect(() => {
+    if (speech.status === "idle" || speech.status === "stopping" || speech.status === "error") {
+      setLandingAudioLevels([0, 0, 0, 0, 0, 0, 0]);
+    }
+  }, [speech.status]);
   const speechStatusRef = useRef(speech.status);
   speechStatusRef.current = speech.status;
   const speechFinalTextRef = useRef(speech.finalText);

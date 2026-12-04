@@ -1,6 +1,6 @@
 {
   "name": "flowy-desktop",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Flowy Desktop - Gamified & Playful Voice Automation for Windows",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -29,6 +29,7 @@
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
+      "!dist-electron/native/**/*",
       ".env",
       "package.json"
     ],
