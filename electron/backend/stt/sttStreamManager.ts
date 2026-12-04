@@ -91,8 +91,6 @@ export class SttStreamManager {
       configured: this.provider.isConfigured(),
       provider: this.provider.name,
       maxSessionMs: this.limits.MAX_SESSION_MS,
-      maxDurationMs: this.limits.MAX_SESSION_MS,
-      maxAudioBytes: STT_LIMITS.MAX_AUDIO_BYTES,
     };
   }
 

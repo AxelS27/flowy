@@ -60,6 +60,9 @@ export interface ElectronAPI extends SttElectronAPI {
     candidates?: Routine[];
     subtitle?: string;
     error?: string;
+    transcript?: { finalText: string; interimText: string };
+    latencyMs?: number | null;
+    elapsedMs?: number;
   }) => void;
   sendIslandAction: (action: string) => void;
   setEscapeCancelActive: (active: boolean) => void;
@@ -72,6 +75,9 @@ export interface ElectronAPI extends SttElectronAPI {
       candidates?: Routine[];
       subtitle?: string;
       error?: string;
+      transcript?: { finalText: string; interimText: string };
+      latencyMs?: number | null;
+      elapsedMs?: number;
     }) => void
   ) => () => void;
   onIslandAction: (callback: (action: string) => void) => () => void;

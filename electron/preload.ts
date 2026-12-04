@@ -1,11 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { Routine, IslandStatusData, RoutineStep } from "./types";
 import { AiConfigurationStatus, RouteRequest, RouteResult } from "./backend/ai/types";
-import {
-  SttConfiguration,
-  SttTranscribeRequest,
-  SttTranscribeResponse,
-} from "./backend/stt/types";
+import type { SttConfiguration } from "./backend/stt/types";
 import type { SttStreamUpdate } from "./backend/stt/streamTypes";
 import type { SttStreamStartRequest, SttStreamStartResponse, SttStreamStopResponse } from "./backend/stt/sttStreamManager";
 
@@ -35,6 +31,9 @@ const electronAPI = {
     candidates?: Routine[];
     subtitle?: string;
     error?: string;
+    transcript?: { finalText: string; interimText: string };
+    latencyMs?: number | null;
+    elapsedMs?: number;
   }) => ipcRenderer.send("island:sync", payload),
   sendIslandAction: (action: string) =>
     ipcRenderer.send("island:action", action),
@@ -48,6 +47,9 @@ const electronAPI = {
       candidates?: Routine[];
       subtitle?: string;
       error?: string;
+      transcript?: { finalText: string; interimText: string };
+      latencyMs?: number | null;
+      elapsedMs?: number;
     }) => void
   ) => {
     const handler = (_: any, payload: any) => callback(payload);
@@ -96,10 +98,6 @@ const electronAPI = {
   // Speech to Text (STT)
   getSttConfiguration: (): Promise<SttConfiguration> =>
     ipcRenderer.invoke("stt:configuration"),
-  transcribeSpeech: (request: SttTranscribeRequest): Promise<SttTranscribeResponse> =>
-    ipcRenderer.invoke("stt:transcribe", request),
-  cancelSpeechTranscribe: (requestId: string) =>
-    ipcRenderer.send("stt:cancel", requestId),
 
   // Live streaming. Note: the manager emits the first "connecting" update synchronously
   // inside start(), so it can reach onSpeechStreamUpdate BEFORE startSpeechStream resolves with

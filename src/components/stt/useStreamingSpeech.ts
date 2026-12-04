@@ -28,6 +28,11 @@ export interface UseStreamingSpeechResult {
   error: string | null;
   errorCode: SttErrorCode | null;
   start: (trigger: SttTrigger, routineNames: string[]) => Promise<void>;
+  /**
+   * Resolves the final text. Resolves null when there was no session, it was cancelled, or the stop
+   * failed; on failure status becomes "error" and the kept text stays in `finalText`, so nothing is
+   * routed unless the user picks "Use this text".
+   */
   stop: () => Promise<string | null>;
   cancel: () => void;
 }
@@ -236,7 +241,7 @@ export function useStreamingSpeech(
           setError(res.error);
           setErrorCode(res.code);
           setStatus("error");
-          return finalTextRef.current;
+          return null;
         }
         return res.text;
       } catch (err) {
@@ -245,7 +250,7 @@ export function useStreamingSpeech(
         setError(err instanceof Error ? err.message : "Gagal menghentikan input suara.");
         setErrorCode(null);
         setStatus("error");
-        return finalTextRef.current;
+        return null;
       } finally {
         if (stopRef.current?.sessionId === sessionId) stopRef.current = null;
       }

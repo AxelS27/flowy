@@ -1,4 +1,13 @@
-export type IslandState = "idle" | "listening" | "thinking" | "ambiguous" | "executing" | "completed" | "failed";
+export type IslandState =
+  | "idle"
+  | "listening"
+  | "thinking"
+  | "ambiguous"
+  | "executing"
+  | "completed"
+  | "failed"
+  | "paused"
+  | "voice-error";
 
 export interface IslandDimensions {
   width: number;

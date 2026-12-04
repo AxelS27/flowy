@@ -14,8 +14,10 @@ interface LandingPageProps {
   mascotState: MascotState;
   isBgmOn: boolean;
   onToggleBgm: () => void;
-  voicePhase: "idle" | "listening" | "thinking" | "error" | "ambiguous";
+  voicePhase: "idle" | "listening" | "paused" | "thinking" | "error" | "ambiguous";
   voiceMessage: string;
+  liveTranscript?: { finalText: string; interimText: string };
+  latencyMs?: number | null;
   voiceCandidates: Routine[];
   masterHotkey: string;
   onToggleVoice: () => void;
@@ -33,6 +35,8 @@ export const LandingPage: FC<LandingPageProps> = ({
   voicePhase,
   voiceMessage,
   voiceCandidates,
+  liveTranscript,
+  latencyMs,
   onToggleVoice,
   onCancelVoice,
 }) => {
@@ -51,7 +55,11 @@ export const LandingPage: FC<LandingPageProps> = ({
   };
 
   const isListening = voicePhase === "listening";
+  const isPaused = voicePhase === "paused";
+  const isSessionActive = isListening || isPaused;
   const isThinking = voicePhase === "thinking";
+  const finalText = liveTranscript?.finalText ?? "";
+  const interimText = liveTranscript?.interimText ?? "";
 
   return (
     <>
@@ -89,28 +97,32 @@ export const LandingPage: FC<LandingPageProps> = ({
                   "inline-flex items-center gap-2.5 rounded-2xl border-2 px-4 py-2.5 text-xs sm:text-sm font-black transition-all active:translate-y-0.5",
                   isListening
                     ? "border-strawberry-dark bg-strawberry text-white shadow-[0_3px_0_#E03B6B] animate-pulse"
-                    : isThinking
-                      ? "border-grape-dark/30 bg-grape-light text-purple-900 cursor-wait"
-                      : "border-grape-dark/40 bg-grape text-white shadow-[0_3px_0_#9333EA] hover:brightness-105",
+                    : isPaused
+                      ? "border-strawberry-dark bg-strawberry text-white shadow-[0_3px_0_#E03B6B]"
+                      : isThinking
+                        ? "border-grape-dark/30 bg-grape-light text-purple-900 cursor-wait"
+                        : "border-grape-dark/40 bg-grape text-white shadow-[0_3px_0_#9333EA] hover:brightness-105",
                 ].join(" ")}
               >
                 {isThinking ? (
                   <Loader2 size={16} className="animate-spin" />
-                ) : isListening ? (
+                ) : isSessionActive ? (
                   <Square size={15} fill="currentColor" />
                 ) : (
                   <Mic size={16} />
                 )}
                 <span>
                   {isListening
-                    ? "Listening... Click to run"
-                    : isThinking
-                      ? "Matching routine..."
-                      : "Talk to Flowy"}
+                    ? "Listening… Click to run"
+                    : isPaused
+                      ? "Paused · speak to continue"
+                      : isThinking
+                        ? "Matching routine..."
+                        : "Talk to Flowy"}
                 </span>
               </button>
 
-              {(isListening || isThinking || voicePhase === "error" || voicePhase === "ambiguous") && (
+              {(isSessionActive || isThinking || voicePhase === "error" || voicePhase === "ambiguous") && (
                 <button
                   type="button"
                   onClick={onCancelVoice}
@@ -122,6 +134,28 @@ export const LandingPage: FC<LandingPageProps> = ({
                 </button>
               )}
             </div>
+
+            {isSessionActive && (
+              <div className="mt-3 w-full max-w-md flex items-end gap-2 text-xs font-bold leading-5">
+                {/* 2 lines tall, bottom-aligned: the newest words stay visible as older ones scroll off the top. */}
+                <div className="h-10 flex-1 min-w-0 flex flex-col justify-end overflow-hidden text-left">
+                  <p className="break-words">
+                    {finalText || interimText ? (
+                      <>
+                        <span className="text-ink">{finalText}</span>
+                        {finalText && interimText ? " " : ""}
+                        <span className="text-ink-muted">{interimText}</span>
+                      </>
+                    ) : (
+                      <span className="text-ink-muted">Speak your command</span>
+                    )}
+                  </p>
+                </div>
+                {latencyMs != null && (
+                  <span className="shrink-0 text-ink-muted tabular-nums">~{(latencyMs / 1000).toFixed(1)} s</span>
+                )}
+              </div>
+            )}
 
             {voiceMessage && voicePhase !== "idle" && (
               <div

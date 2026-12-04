@@ -12,12 +12,19 @@ import {
   MascotState,
   PushButton,
 } from "../components";
-import { AudioRecorder } from "../components/stt/AudioRecorder";
+import { useStreamingSpeech } from "../components/stt/useStreamingSpeech";
+import type { SttTrigger } from "../types/stt";
 import { AppSettingsData } from "../types/electron";
 import { useRoutines, useHotkeys, useSoundEffect } from "../hooks";
 import { sound } from "../utils/soundEffects";
 
 export type AppScreen = "home" | "routines" | "settings";
+
+const STOPPING_SUBTITLE_CHARS = 80;
+
+function joinTranscript(finalText: string, interimText: string): string {
+  return [finalText, interimText].map((t) => t.trim()).filter(Boolean).join(" ");
+}
 
 export function MainAppView() {
   const {
@@ -87,9 +94,11 @@ export function MainAppView() {
   const activateTimer2 = useRef<NodeJS.Timeout | null>(null);
 
   // Voice-to-Island State (STT -> AI Router -> Auto-Run)
-  const [voicePhase, setVoicePhase] = useState<"idle" | "listening" | "thinking" | "error" | "ambiguous">("idle");
+  const [voicePhase, setVoicePhase] = useState<"idle" | "listening" | "paused" | "thinking" | "error" | "ambiguous">("idle");
   const [voiceMessage, setVoiceMessage] = useState<string>("");
   const [voiceCandidates, setVoiceCandidates] = useState<Routine[]>([]);
+  const routinesRef = useRef(routines);
+  routinesRef.current = routines;
   const [appSettings, setAppSettings] = useState<AppSettingsData>({
     islandIdleMode: "always-on-top",
     masterHotkey: "CommandOrControl+Space",
@@ -106,15 +115,25 @@ export function MainAppView() {
     setAppSettings(res.settings);
     return { ok: res.ok, error: res.error };
   }, []);
-  const recorderRef = useRef<AudioRecorder | null>(null);
   const voiceRequestIdRef = useRef<string | null>(null);
   const voicePhaseRef = useRef(voicePhase);
   voicePhaseRef.current = voicePhase;
   const lastMasterTriggerAtRef = useRef<number>(0);
+  const stopInFlightRef = useRef(false);
+
+  // Set below once routeTranscript exists; the hook only calls it on the 5-minute cap.
+  const routeTranscriptRef = useRef<(transcript: string) => Promise<void>>(async () => {});
+  const speech = useStreamingSpeech({
+    onAutoStopped: (text) => void routeTranscriptRef.current(text),
+  });
+  const speechStatusRef = useRef(speech.status);
+  speechStatusRef.current = speech.status;
+  const speechFinalTextRef = useRef(speech.finalText);
+  speechFinalTextRef.current = speech.finalText;
 
   // Sync mascot state with island state
   useEffect(() => {
-    if (islandState === "listening") {
+    if (islandState === "listening" || islandState === "paused") {
       setMascotState("listening");
     } else if (islandState === "thinking") {
       setMascotState("thinking");
@@ -122,7 +141,7 @@ export function MainAppView() {
       setMascotState("tinkering");
     } else if (islandState === "completed") {
       setMascotState("celebrating");
-    } else if (islandState === "failed") {
+    } else if (islandState === "failed" || islandState === "voice-error") {
       setMascotState("upset");
     } else {
       setMascotState("idle");
@@ -185,11 +204,10 @@ export function MainAppView() {
   }, []);
 
   const cancelVoiceCommand = useCallback(() => {
-    recorderRef.current?.cancel();
+    speech.cancel();
     const pendingId = voiceRequestIdRef.current;
     voiceRequestIdRef.current = null;
     if (pendingId) {
-      window.electronAPI?.cancelSpeechTranscribe?.(pendingId);
       window.electronAPI?.cancelIntentRoute?.(pendingId);
     }
     setVoicePhase("idle");
@@ -197,45 +215,21 @@ export function MainAppView() {
     setVoiceCandidates([]);
     setIslandState("idle");
     window.electronAPI?.syncIslandState?.({ state: "idle" });
-  }, []);
+  }, [speech.cancel]);
 
-  const stopAndRouteVoice = useCallback(async () => {
+  // Sends a finished transcript to the AI router: match -> run, ambiguous -> choose, no match -> error.
+  const routeTranscript = useCallback(async (rawTranscript: string) => {
     const api = window.electronAPI;
-    if (!recorderRef.current || voicePhaseRef.current !== "listening" || !api?.transcribeSpeech) {
-      return;
-    }
+    if (!api) return;
 
     const requestId = crypto.randomUUID();
     voiceRequestIdRef.current = requestId;
     setVoicePhase("thinking");
-    setVoiceMessage("Transcribing voice...");
     setVoiceCandidates([]);
     setIslandState("thinking");
-    api.syncIslandState?.({ state: "thinking", subtitle: "Transcribing voice..." });
 
     try {
-      const recorded = await recorderRef.current.stop();
-      if (voiceRequestIdRef.current !== requestId) return;
-
-      const sttRes = await api.transcribeSpeech({
-        requestId,
-        audioBase64: recorded.audioBase64,
-        mimeType: recorded.mimeType,
-        language: "id-ID",
-      });
-      if (voiceRequestIdRef.current !== requestId) return;
-
-      if (!sttRes.ok) {
-        if (sttRes.code === "CANCELLED") {
-          setVoicePhase("idle");
-          setIslandState("idle");
-          api.syncIslandState?.({ state: "idle" });
-          return;
-        }
-        throw new Error(sttRes.error);
-      }
-
-      const transcript = sttRes.text.trim();
+      const transcript = rawTranscript.trim();
       if (!transcript) {
         throw new Error("No speech detected. Please try again.");
       }
@@ -319,8 +313,27 @@ export function MainAppView() {
       }, 2800);
     }
   }, [routines, handleRunRoutine]);
+  routeTranscriptRef.current = routeTranscript;
 
-  const startVoiceCommand = useCallback(async () => {
+  const stopAndRouteVoice = useCallback(async () => {
+    const status = speechStatusRef.current;
+    if (status !== "connecting" && status !== "listening" && status !== "paused") return;
+    if (stopInFlightRef.current) return;
+
+    stopInFlightRef.current = true;
+    let text: string | null;
+    try {
+      text = await speech.stop();
+    } finally {
+      stopInFlightRef.current = false;
+    }
+    // null: cancelled, no session, or the stop failed (the hook is then in "error" and the
+    // Island shows voice-error with the kept text; only "Use this text" routes it).
+    if (text === null) return;
+    await routeTranscript(text);
+  }, [speech.stop, routeTranscript]);
+
+  const startVoiceCommand = useCallback(async (trigger: SttTrigger) => {
     const now = Date.now();
     if (now - lastMasterTriggerAtRef.current < 250) {
       return;
@@ -336,42 +349,74 @@ export function MainAppView() {
       return;
     }
 
-    if (voicePhaseRef.current === "listening") {
+    const status = speechStatusRef.current;
+    if (status === "connecting" || status === "listening" || status === "paused") {
       await stopAndRouteVoice();
       return;
     }
+    if (status === "stopping") return;
 
     const api = window.electronAPI;
-    if (!api?.transcribeSpeech) {
+    if (!api?.startSpeechStream) {
       handleSimulateVoice();
       return;
     }
 
-    if (!recorderRef.current) {
-      recorderRef.current = new AudioRecorder();
-    }
+    // voice-error: discard the kept text, then start fresh.
+    if (status === "error") speech.cancel();
+    // A pending reset from an earlier routing error must not hide the new session.
+    if (autoResetTimerRef.current) clearTimeout(autoResetTimerRef.current);
 
     setVoiceCandidates([]);
-    setVoiceMessage("Listening... Speak your command");
-    setVoicePhase("listening");
-    setIslandState("listening");
-    api.syncIslandState?.({ state: "listening", subtitle: "Speak your command" });
+    setVoiceMessage("");
+    const routineNames = routinesRef.current.filter((r) => r.enabled).map((r) => r.name);
+    await speech.start(trigger, routineNames);
+  }, [stopAndRouteVoice, speech.start, speech.cancel]);
 
-    try {
-      await recorderRef.current.start({
-        maxDurationMs: 30_000,
-        onMaxDurationReached: () => {
-          void stopAndRouteVoice();
-        },
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not access microphone.";
+  const routeCapturedText = useCallback(() => {
+    // Only from voice-error, and only once per error (routeTranscript sets the request id).
+    if (speechStatusRef.current !== "error" || voiceRequestIdRef.current) return;
+    void routeTranscript(speechFinalTextRef.current);
+  }, [routeTranscript]);
+
+  // Mirror the streaming session onto the Island and the landing page.
+  useEffect(() => {
+    const status = speech.status;
+    if (status === "idle") return;
+    const api = window.electronAPI;
+    const live = {
+      transcript: { finalText: speech.finalText, interimText: speech.interimText },
+      latencyMs: speech.latencyMs,
+      elapsedMs: speech.elapsedMs,
+    };
+
+    if (status === "connecting" || status === "listening") {
+      setVoicePhase("listening");
+      setVoiceMessage("");
+      setIslandState("listening");
+      api?.syncIslandState?.({ state: "listening", subtitle: "Speak your command", ...live });
+    } else if (status === "paused") {
+      setVoicePhase("paused");
+      setVoiceMessage("");
+      setIslandState("paused");
+      api?.syncIslandState?.({ state: "paused", ...live });
+    } else if (status === "stopping") {
+      const full = joinTranscript(speech.finalText, speech.interimText);
+      const subtitle = full.slice(-STOPPING_SUBTITLE_CHARS);
+      setVoicePhase("thinking");
+      setVoiceMessage(subtitle ? `"${subtitle}"` : "");
+      setIslandState("thinking");
+      api?.syncIslandState?.({ state: "thinking", subtitle, ...live });
+    } else if (status === "error") {
+      const msg = speech.error ?? "Voice input failed.";
+      // voice-error stays until the user acts: no auto reset.
+      if (autoResetTimerRef.current) clearTimeout(autoResetTimerRef.current);
       setVoicePhase("error");
       setVoiceMessage(msg);
-      setIslandState("failed");
-      api.syncIslandState?.({ state: "failed", error: msg });
+      setIslandState("voice-error");
+      api?.syncIslandState?.({ state: "voice-error", error: msg, ...live });
     }
-  }, [stopAndRouteVoice, cancelVoiceCommand]);
+  }, [speech.status, speech.finalText, speech.interimText, speech.latencyMs, speech.elapsedMs, speech.error]);
 
   const startVoiceRef = useRef(startVoiceCommand);
   startVoiceRef.current = startVoiceCommand;
@@ -379,21 +424,22 @@ export function MainAppView() {
   stopVoiceRef.current = stopAndRouteVoice;
   const cancelVoiceRef = useRef(cancelVoiceCommand);
   cancelVoiceRef.current = cancelVoiceCommand;
+  const routeCapturedTextRef = useRef(routeCapturedText);
+  routeCapturedTextRef.current = routeCapturedText;
 
   // In Electron, globalShortcut handles Ctrl+Space globally; keep in-app hotkey for browser preview only.
   useHotkeys({
-    onTriggerVoice: () => void startVoiceRef.current(),
+    onTriggerVoice: () => void startVoiceRef.current("hotkey"),
     enabled: !window.electronAPI,
   });
-
-  const routinesRef = useRef(routines);
-  routinesRef.current = routines;
 
   useEffect(() => {
     const isIslandActive =
       voicePhase === "listening" ||
+      voicePhase === "paused" ||
       voicePhase === "thinking" ||
       voicePhase === "ambiguous" ||
+      islandState === "voice-error" ||
       islandState === "executing";
     window.electronAPI?.setEscapeCancelActive?.(isIslandActive);
   }, [voicePhase, islandState]);
@@ -402,9 +448,10 @@ export function MainAppView() {
     const api = window.electronAPI;
     if (!api?.onIslandAction) return;
     return api.onIslandAction((action) => {
-      if (action === "start-voice") void startVoiceRef.current();
+      if (action === "start-voice") void startVoiceRef.current("island");
       if (action === "stop-listening") void stopVoiceRef.current();
-      if (action === "cancel-voice") cancelVoiceRef.current();
+      if (action === "cancel-voice" || action === "discard-captured-text") cancelVoiceRef.current();
+      if (action === "use-captured-text") routeCapturedTextRef.current();
       if (action === "escape-cancel") {
         if (runningRoutineIdRef.current) {
           runningRoutineIdRef.current = null;
@@ -434,8 +481,9 @@ export function MainAppView() {
     const api = window.electronAPI;
     if (!api) return;
 
+    // Sent by the global hotkey (and the tray menu, which has no trigger of its own).
     const cleanupWake = api.onWakeDetected?.(() => {
-      void startVoiceRef.current();
+      void startVoiceRef.current("hotkey");
     });
 
     const cleanupStatus = api.onIslandStatus?.((status) => {
@@ -546,8 +594,10 @@ export function MainAppView() {
             voicePhase={voicePhase}
             voiceMessage={voiceMessage}
             voiceCandidates={voiceCandidates}
+            liveTranscript={{ finalText: speech.finalText, interimText: speech.interimText }}
+            latencyMs={speech.latencyMs}
             masterHotkey={appSettings.masterHotkey}
-            onToggleVoice={() => void startVoiceCommand()}
+            onToggleVoice={() => void startVoiceCommand("landing-button")}
             onCancelVoice={cancelVoiceCommand}
           />
         ) : activeScreen === "settings" ? (

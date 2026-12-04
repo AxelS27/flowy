@@ -1,4 +1,4 @@
-import { SttConfiguration, SttTranscribeRequest, SttTranscribeResponse } from "./backend/stt/types";
+import type { SttConfiguration } from "./backend/stt/types";
 import type { SttStreamUpdate } from "./backend/stt/streamTypes";
 import type { SttStreamStartRequest, SttStreamStartResponse, SttStreamStopResponse } from "./backend/stt/sttStreamManager";
 
@@ -40,8 +40,6 @@ export interface IslandStatusData {
 
 export interface SttElectronAPI {
   getSttConfiguration: () => Promise<SttConfiguration>;
-  transcribeSpeech: (request: SttTranscribeRequest) => Promise<SttTranscribeResponse>;
-  cancelSpeechTranscribe: (requestId: string) => void;
 
   // Live streaming. Note: the manager emits the first "connecting" update synchronously
   // inside start(), so it can reach onSpeechStreamUpdate BEFORE startSpeechStream resolves with

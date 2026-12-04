@@ -32,6 +32,9 @@ const stateDimensions: Record<
   executing: { width: 390, height: 156, borderRadius: 24 },
   completed: { width: 320, height: 56, borderRadius: 22 },
   failed: { width: 390, height: 148, borderRadius: 24 },
+  // Placeholder sizes; the Island rendering for these states lands in the next task.
+  paused: { width: 420, height: 150, borderRadius: 24 },
+  "voice-error": { width: 420, height: 130, borderRadius: 24 },
 };
 
 export const DynamicIsland: FC<DynamicIslandProps> = ({

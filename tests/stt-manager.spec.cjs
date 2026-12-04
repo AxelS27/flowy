@@ -137,8 +137,6 @@ test('returns NOT_CONFIGURED when provider not configured', () => {
     configured: false,
     provider: 'fake',
     maxSessionMs: 300_000,
-    maxDurationMs: 300_000,
-    maxAudioBytes: 5 * 1024 * 1024,
   });
 });
 
