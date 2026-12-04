@@ -11,7 +11,7 @@ Voice input only produces text. When you press Stop, the text goes to the existi
 | Variable | Required | Meaning |
 |---|---|---|
 | `FLOWY_DEEPGRAM_API_KEY` | yes | Deepgram API key. Read only in Electron main. |
-| `FLOWY_DEEPGRAM_MODEL` | no | Deepgram model. Default `nova-3`. |
+| `FLOWY_DEEPGRAM_MODEL` | no | Deepgram model. Default `nova-3`. Use `nova-2` as the fallback if Deepgram rejects `nova-3` with `language=id` and `keyterm` (HTTP 400). |
 | `FLOWY_STT_LOG_TRANSCRIPTS` | no | Set to `1` to also write transcript text to the session log. Default off. |
 
 Never put the key in a `VITE_*` variable, renderer code, git, or screenshots. Restart Flowy after changing variables.
@@ -40,12 +40,17 @@ npm run electron:dev
 
 ## User flow
 
-1. **Start.** Click the Island, click **Talk to Flowy**, or press the hotkey (Ctrl+Space). Live transcription begins. Each new session starts with empty text.
+1. **Start.** Click the Island, click **Talk to Flowy**, or press the hotkey (Ctrl+Space). Live transcription begins. Each new session starts with empty text. The microphone starts at the same time as the Deepgram connection; audio captured before the session is ready (up to 5 s) is queued and sent first, so the first word is not lost.
 2. **Live text.** Settled words are shown solid and still-changing words faded. The newest word is always visible. A latency readout (for example `~0.3 s`) is shown during the session.
 3. **Auto-pause.** After 2 seconds without speech the status becomes "Paused · speak to continue". All text stays on screen and the Island becomes scrollable. Nothing is routed.
 4. **Auto-continue.** When you speak again, new words are appended to the existing text. There is no button.
 5. **Stop.** Only Stop (Island Stop button, **Talk to Flowy** button, or the hotkey) ends the session, or the 5-minute cap, which behaves like Stop. The full transcript goes to the AI router: match runs, ambiguous asks you to choose, no match shows a message. An empty transcript shows "No speech detected".
-6. **Connection lost.** If the key is rejected, the network drops, or the socket closes mid-session, the Island shows "Connection lost" with the text captured so far and two buttons. **Use this text** routes it exactly like Stop. **Discard** returns to idle. The pill stays until you choose.
+6. **Errors.** On an error the Island keeps the text captured so far, shows the error message as a caption, and offers two buttons. **Use this text** routes it exactly like Stop. **Discard** returns to idle. The pill stays until you choose. The title depends on the error code:
+   * "Connection lost" for `OFFLINE`, `TIMEOUT`, and `CONNECTION_LOST` (the socket dropped or closed after it opened; the caption includes Deepgram's close code and reason, for example `1011 NET-0001`).
+   * "Speech service error" for any other code, for example HTTP 400 when Deepgram rejects the model, language, or key terms, or a rejected key.
+   * "Voice input error" for local failures with no code, for example "Mikrofon terputus." when the microphone is unplugged mid-session.
+
+   Stop pressed while still connecting waits for the connection (up to the 10 s connect timeout) and sends the buffered audio, so the words are not lost. If the connection fails, the result is "No speech detected".
 
 Limits: `PAUSE_AFTER_MS = 2000`, `MAX_SESSION_MS = 300000` (5 min), `MAX_TRANSCRIPT_CHARS = 2000`, `MAX_FRAME_BYTES = 16000` (see `electron/backend/stt/types.ts`).
 
@@ -65,7 +70,7 @@ Audio is 16 kHz, mono, PCM16 little-endian (`encoding=linear16`), in frames of a
 
 Main side (`electron/backend/stt/`; none of these import `electron`, so the eval script can reuse them from `dist-electron`):
 
-* `providers/deepgramStreaming.ts`: Deepgram WebSocket adapter. Model from `FLOWY_DEEPGRAM_MODEL`, `language=id`, one `keyterm` per key term.
+* `providers/deepgramStreaming.ts`: Deepgram WebSocket adapter. Model from `FLOWY_DEEPGRAM_MODEL`, `language=id`, one `keyterm` per key term for `nova-3*` models, or one `keywords=<term>:2` per key term for other models (e.g. `nova-2`), which reject `keyterm`.
 * `sttStreamManager.ts`: session state machine (`connecting`, `listening`, `paused`, `stopping`, `stopped`, `error`), 5-minute cap, frame size cap.
 * `transcriptTracker.ts`: final and interim text, pause detection, latency samples. The UI latency is the median of the last 10 partial samples.
 * `keyterms.ts`: builds key terms.
@@ -84,13 +89,13 @@ IPC (`electron/ipc/sttIpc.ts`, main-frame sender checks, one active session per 
 
 Renderer:
 
-* `src/components/stt/StreamingAudioCapture.ts` and `pcmCaptureWorklet.js`: mic capture, downsampling to 16 kHz PCM16, mic track cleanup.
+* `src/components/stt/StreamingAudioCapture.ts` and `pcmCaptureWorklet.js`: mic capture, downsampling to 16 kHz PCM16, mic track cleanup, and a report when the mic track ends on its own (device unplugged). The worklet node is routed through a zero-gain node to the destination so the audio engine keeps running it, silently.
 * `src/components/stt/useStreamingSpeech.ts`: hook used by `MainAppView`, the only consumer.
-* `src/components/island/`: `IslandSurface.tsx`, `DynamicIsland.tsx`, `LiveTranscript.tsx`, `island.css` render the live, paused, thinking, and connection-lost states.
+* `src/components/island/`: `IslandSurface.tsx`, `DynamicIsland.tsx`, `LiveTranscript.tsx`, `island.css` render the live, paused, thinking, and voice-error states. The voice-error title comes from the error code carried in the `island:sync` payload (`errorCode`).
 
 ### Key terms
 
-Enabled routine names plus a built-in list of app names (Spotify, Chrome, Discord, VS Code, Word, Excel, Zoom, Teams, WhatsApp, YouTube) are sent to Deepgram as `keyterm` parameters. They are trimmed, de-duplicated case-insensitively, limited to 50 characters each and 50 terms total.
+Enabled routine names plus a built-in list of app names (Spotify, Chrome, Discord, VS Code, Word, Excel, Zoom, Teams, WhatsApp, YouTube) are sent to Deepgram as `keyterm` parameters (`nova-3*` models) or `keywords=<term>:2` (other models). They are trimmed, de-duplicated case-insensitively, limited to 50 characters each and 50 terms total.
 
 ## Latency
 
@@ -98,9 +103,12 @@ Latency is how long after you spoke a piece of audio its transcript arrived:
 
 ```text
 latency = receiptWallClock - (sessionAudioStartWallClock + result.start + result.duration)
+sessionAudioStartWallClock = arrivalOfFirstFrame - firstFrameBytes / 32
 ```
 
-It is computed separately for partial and final results. The UI shows a rolling median of partial latency. The session log keeps every sample.
+`sessionAudioStartWallClock` is when the first frame's audio began, not when the frame reached main: a frame is sent only once it is complete, so its audio started one frame (about 100 ms, 32 bytes per ms) earlier. Capture-to-main IPC delay is not subtracted, so the figure is still slightly low by that delay.
+
+It is computed separately for partial and final results. Empty results (silence, no words) are not counted. The UI shows a rolling median of partial latency and updates the elapsed clock every second, including during silence. The session log keeps every sample.
 
 ## Session log
 
@@ -117,6 +125,7 @@ Fields:
 * `partialLatencyMs`: array of samples
 * `finalLatencyMs`: array of samples
 * `pauses`: array of `{ startSec, endSec }` (`endSec` is null if the session ended while paused)
+* `errorCode`, `errorMessage`: only when `endReason` is `error` (for example `PROVIDER_ERROR` with `Koneksi Deepgram gagal (HTTP 400): ...`, or `CONNECTION_LOST`)
 * `transcript`: only when `FLOWY_STT_LOG_TRANSCRIPTS=1`
 
 Transcript text is off by default because user-testing sessions involve real people.
@@ -194,6 +203,7 @@ Compiles `dist-electron` and runs `tests/stt*.spec.cjs` with `node:test`.
 * **Voice start fails, message names `FLOWY_DEEPGRAM_API_KEY`**: set the variable in the same terminal that launches Electron, then restart.
 * **Key invalid or rejected**: check the key in the Deepgram console and that no quotes or spaces were included.
 * **Connection lost**: check internet access to `api.deepgram.com`. Use **Use this text** to keep what was captured.
+* **Speech service error with HTTP 400**: Deepgram rejected the request parameters. Try `FLOWY_DEEPGRAM_MODEL=nova-2` (key terms are then sent as `keywords`). The `errorMessage` in the session log has the details.
 * **Microphone permission denied**: enable microphone access for desktop apps in Windows Privacy & Security, and make sure no other app holds exclusive control.
 * **Browser preview**: voice input needs the Electron app, because the key and the WebSocket live in the main process.
 
@@ -201,6 +211,6 @@ Compiles `dist-electron` and runs `tests/stt*.spec.cjs` with `node:test`.
 
 These have not been run yet and need a person with a real key and microphone:
 
-1. Run `node scripts/deepgram-smoke.cjs <16 kHz mono WAV>` with a real key to confirm Deepgram accepts `keyterm` with `language=id`. If it fails with HTTP 400, the key terms must be adjusted.
+1. Run `node scripts/deepgram-smoke.cjs <16 kHz mono WAV>` with a real key to confirm Deepgram accepts `keyterm` with `language=id`. If it fails with HTTP 400, set `FLOWY_DEEPGRAM_MODEL=nova-2` (key terms are then sent as `keywords=<term>:2`) and run it again.
 2. Manual in-app checks: live words appear while speaking, pause after 2 s, resume appends words, Stop routes the text, and Connection lost shows **Use this text** and **Discard** that behave as described above.
 3. A real-clip `npm run eval:stt` run on recorded clips (no `--dry-run`).
