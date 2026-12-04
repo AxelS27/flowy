@@ -1,6 +1,7 @@
 import { app, shell } from "electron";
 import { autoUpdater } from "electron-updater";
 import { getMainWindow, safeSend } from "./windows/windowManager";
+import { setAppQuitting } from "./tray";
 
 export type UpdateUiState =
   | "idle"
@@ -185,7 +186,9 @@ export async function downloadUpdate(): Promise<UpdaterStatus> {
 
 export function installUpdate(): void {
   if (app.isPackaged) {
-    autoUpdater.quitAndInstall();
+    setAppQuitting(true);
+    // Silent NSIS install (/S) + automatic relaunch with no wizard prompts.
+    autoUpdater.quitAndInstall(true, true);
   }
 }
 
