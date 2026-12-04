@@ -3,6 +3,11 @@ export const STT_LIMITS = {
   MAX_DURATION_MS: 30_000,
   PROVIDER_TIMEOUT_MS: 15_000,
   MAX_TRANSCRIPT_CHARS: 2_000,
+  MAX_SESSION_MS: 300_000,
+  PAUSE_AFTER_MS: 2000,
+  MAX_FRAME_BYTES: 16_000,
+  PRECONNECT_BUFFER_MS: 5000,
+  FLUSH_TIMEOUT_MS: 2000,
 } as const;
 
 export const STT_ALLOWED_MIME_TYPES = [
@@ -32,6 +37,7 @@ export interface SttConfiguration {
   provider: string;
   maxDurationMs: number;
   maxAudioBytes: number;
+  maxSessionMs: number;
 }
 
 export interface SttTranscribeRequest {

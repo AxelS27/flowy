@@ -40,6 +40,7 @@ export class SttManager {
       provider: this.provider.name,
       maxDurationMs: STT_LIMITS.MAX_DURATION_MS,
       maxAudioBytes: STT_LIMITS.MAX_AUDIO_BYTES,
+      maxSessionMs: STT_LIMITS.MAX_SESSION_MS,
     };
   }
 
