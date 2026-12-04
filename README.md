@@ -1,44 +1,69 @@
 # Flowy
 
-Flowy is a Windows desktop app that turns everyday tasks into voice-driven routines. Switch between work, study, meetings, or gaming with a single hotkey or spoken command instead of repeating the same clicks.
+**One tap or a quiet word for the little things you do every day.**
 
-For example, say **"start work"** and Flowy opens your apps, launches your websites, and adjusts your audio automatically while showing live progress in a macOS-inspired Dynamic Island at the top of your screen.
+Flowy is a playful Windows desktop assistant that turns your daily setups (coding, studying, chilling, gaming, or winding down) into effortless voice-activated routines. Instead of opening five apps, ten tabs, and adjusting your volume every time you switch tasks, just tell Flowy what you want to do and let it handle the rest.
 
-## Quick Start
+![Flowy Home Screen](docs/assets/home-screen.jpg)
 
-1. Install dependencies:
-   ```powershell
-   npm install
-   ```
-2. Copy `.env.example` to `.env` in the project root and fill in your API keys:
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-   - `FLOWY_DEEPGRAM_API_KEY` (required for live voice input) - from [Deepgram Console](https://console.deepgram.com)
-   - `FLOWY_GEMINI_API_KEY` (required for AI routine routing) - from [Google AI Studio](https://aistudio.google.com/app/apikey)
-   - `FLOWY_GROQ_API_KEY` (optional fallback AI router when Gemini is rate-limited) - from [Groq Console](https://console.groq.com/keys)
-   - `FLOWY_DEEPGRAM_MODEL` (optional, default `nova-3`, fallback `nova-2`)
-   - `FLOWY_GEMINI_MODEL` (optional, default `gemini-2.5-flash`)
-3. Launch Flowy in development mode:
-   ```powershell
-   npm run dev
-   ```
+---
 
-> **Security note:** Never place API keys in `VITE_*` variables or commit `.env`. Because `package.json` bundles `.env` into release installers for local demos, remove real keys from `.env` before publishing public GitHub Releases.
+## How Flowy Works
 
-## How to Use
+Flowy stays quietly tucked at the top of your screen as a sleek Dynamic Island notch.
 
-1. Open Flowy from the system tray and choose **New routine** to build a workflow from 27 Windows action blocks.
-2. Configure your preferred microphone (with live level test), global hotkey (default `Ctrl + Space`), and Dynamic Island visibility mode in **Settings**.
-3. Trigger voice input anytime via **`Ctrl + Space`**, by clicking the **Dynamic Island** notch at the top of your screen, or via **Talk to Flowy** on the home screen.
-4. Watch your words stream live with real-time mic waveform feedback, then press **Stop** (or `Ctrl + Space` again) to match and run the routine.
+### 1. Always Ready at the Top
+When idle, Flowy sits unobtrusively at the top edge of your screen showing the current time. Click it or press **`Ctrl + Space`** from any app to wake it up.
 
-## Documentation
+![Flowy Dynamic Island Idle](docs/assets/island-idle.png)
 
-Full architecture guides are organized in pipeline order in [docs/README.md](docs/README.md):
+### 2. Speak Naturally
+Tell Flowy what you are about to do in natural Indonesian or English. Your words appear live as you speak, complete with a real-time microphone waveform. Press **Stop** (or `Ctrl + Space` again) when you are done.
 
-1. [Speech-to-Text](docs/01-speech-to-text.md) - Deepgram live streaming, mic selector & test, latency, and WER evaluation
-2. [AI Routing](docs/02-ai-routing.md) - Gemini + Groq fallback routine matching and allowlist safety
-3. [Action Blocks](docs/03-action-blocks.md) - 27 Windows action blocks and preflight validation rules
-4. [Windows Backend](docs/04-windows-backend.md) - `ExecutionEngine`, native `Flowy.Windows.exe` helper, settings, and auto-updater
-5. [Dynamic Island](docs/05-dynamic-island.md) - Notch states, real-time FFT waveform, smooth pause, idle clock, and synced celebration glow
+![Flowy Live Voice Listening](docs/assets/island-listening.jpg)
+
+### 3. Smart Matching
+Flowy understands which routine you mean. If you have multiple similar routines (like `coding` and `Coding2`), Flowy asks you to pick the right one before running anything.
+
+![Flowy Disambiguation](docs/assets/island-disambiguate.png)
+
+### 4. Watch It Run Live
+Each step executes automatically in order while you follow the live checklist at the top of your screen. You can stop a running routine anytime, and when everything finishes, Flowy celebrates with a soft chime and a subtle green edge glow.
+
+![Flowy Executing Routine](docs/assets/island-executing.jpg)
+
+---
+
+## Build & Organize Your Routines
+
+### Visual Routine Builder
+Create custom workflows by snapping together colorful everyday blocks: launch or close apps, open websites, adjust speaker or mic volume, manage files and folders, copy text, set timers, or show reminders.
+
+![Flowy Visual Routine Builder](docs/assets/routine-builder.jpg)
+
+### All Your Routines in One Place
+Browse your routines by category (`Work & Code`, `Gaming`, `Chill & Media`), enable or disable them with a single toggle, edit steps anytime, or run them directly with one click.
+
+![Flowy My Routines](docs/assets/my-routines.jpg)
+
+---
+
+## Key Features
+
+- **Natural Voice Control** - Speak naturally in Indonesian or English and watch your words appear in real time.
+- **Dynamic Island Overlay** - Sleek top-edge notch with live waveform, step-by-step progress, and a choice between *Always on top* or *Desktop only* mode.
+- **27 Everyday Action Blocks** - Control audio, apps, websites, files, clipboard, reminders, and computer power actions.
+- **Built-in Safety** - Sensitive actions (like deleting files, locking your PC, or scheduling shutdowns) always ask for confirmation first, and deleted files go safely to the Recycle Bin.
+- **Personalize Your Setup** - Pick your preferred microphone with a built-in live mic test, customize your global shortcut, toggle relaxing background music, and get automatic updates.
+
+---
+
+## Getting Started
+
+1. Download the latest Windows installer from **[GitHub Releases](https://github.com/AxelS27/flowy/releases)** and run it.
+2. Open Flowy from your desktop or system tray and click **New routine** to build your first workflow.
+3. Press **`Ctrl + Space`** (or click the Flowy notch at the top of your screen), say what you want to do, and hit **Stop** to run it.
+
+---
+
+*Looking for setup, architecture, or developer documentation? See [docs/README.md](docs/README.md).*
