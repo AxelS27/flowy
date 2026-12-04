@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "test:ai-router": "tsc -p tsconfig.electron.json && node --test tests/ai-router.spec.cjs",
     "test:stt": "tsc -p tsconfig.electron.json && node --test tests/stt*.spec.cjs",
+    "eval:stt": "tsc -p tsconfig.electron.json && node scripts/eval-stt.cjs",
     "test": "npm run build && playwright test",
     "dist:win": "npm run build && electron-builder --win --publish never",
     "release:win": "npm run build && electron-builder --win --publish always"
