@@ -15,6 +15,10 @@ function mapMediaErrorMessage(err: unknown): string {
   return "Gagal mengakses mikrofon perangkat.";
 }
 
+/** Shown when the mic track ends mid-session (e.g. the device was unplugged). */
+export const MIC_DISCONNECTED_MESSAGE =
+  "Mikrofon terputus. Pastikan mikrofon terpasang, lalu coba lagi.";
+
 const SAMPLE_RATE = 16000;
 
 export class StreamingAudioCapture {
@@ -22,9 +26,14 @@ export class StreamingAudioCapture {
   private context: AudioContext | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private node: AudioWorkletNode | null = null;
+  private sink: GainNode | null = null;
   private generation = 0;
 
-  public async start(onFrame: (pcm16: ArrayBuffer) => void): Promise<void> {
+  /**
+   * `onEnded` is called once if the mic track ends on its own (device unplugged or revoked),
+   * not when stop() releases it.
+   */
+  public async start(onFrame: (pcm16: ArrayBuffer) => void, onEnded?: () => void): Promise<void> {
     this.stop();
     const generation = this.generation;
 
@@ -53,6 +62,14 @@ export class StreamingAudioCapture {
       return;
     }
     this.stream = stream;
+    let endedReported = false;
+    for (const track of stream.getAudioTracks()) {
+      track.addEventListener("ended", () => {
+        if (generation !== this.generation || endedReported) return;
+        endedReported = true;
+        onEnded?.();
+      });
+    }
 
     try {
       const context = new AudioContext({ sampleRate: SAMPLE_RATE });
@@ -63,13 +80,21 @@ export class StreamingAudioCapture {
       const source = context.createMediaStreamSource(stream);
       const node = new AudioWorkletNode(context, "pcm-capture", {
         numberOfInputs: 1,
-        numberOfOutputs: 0,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
         channelCount: 1,
       });
       node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => onFrame(event.data);
+      // Keep the node in a graph that reaches the destination so the engine keeps pulling it;
+      // the zero gain keeps it silent.
+      const sink = context.createGain();
+      sink.gain.value = 0;
       source.connect(node);
+      node.connect(sink);
+      sink.connect(context.destination);
       this.source = source;
       this.node = node;
+      this.sink = sink;
       if (context.state === "suspended") await context.resume();
     } catch {
       if (generation === this.generation) this.stop();
@@ -83,6 +108,10 @@ export class StreamingAudioCapture {
       this.node.port.onmessage = null;
       this.node.disconnect();
       this.node = null;
+    }
+    if (this.sink) {
+      this.sink.disconnect();
+      this.sink = null;
     }
     if (this.source) {
       this.source.disconnect();

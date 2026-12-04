@@ -418,9 +418,9 @@ export function MainAppView() {
       setVoicePhase("error");
       setVoiceMessage(msg);
       setIslandState("voice-error");
-      api?.syncIslandState?.({ state: "voice-error", error: msg, ...live });
+      api?.syncIslandState?.({ state: "voice-error", error: msg, errorCode: speech.errorCode, ...live });
     }
-  }, [speech.status, speech.finalText, speech.interimText, speech.latencyMs, speech.elapsedMs, speech.error]);
+  }, [speech.status, speech.finalText, speech.interimText, speech.latencyMs, speech.elapsedMs, speech.error, speech.errorCode]);
 
   const startVoiceRef = useRef(startVoiceCommand);
   startVoiceRef.current = startVoiceCommand;

@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { Routine, IslandStatusData, RoutineStep } from "./types";
 import { AiConfigurationStatus, RouteRequest, RouteResult } from "./backend/ai/types";
-import type { SttConfiguration } from "./backend/stt/types";
+import type { SttConfiguration, SttErrorCode } from "./backend/stt/types";
 import type { SttStreamUpdate } from "./backend/stt/streamTypes";
 import type { SttStreamStartRequest, SttStreamStartResponse, SttStreamStopResponse } from "./backend/stt/sttStreamManager";
 
@@ -31,6 +31,7 @@ const electronAPI = {
     candidates?: Routine[];
     subtitle?: string;
     error?: string;
+    errorCode?: SttErrorCode | null;
     transcript?: { finalText: string; interimText: string };
     latencyMs?: number | null;
     elapsedMs?: number;
@@ -47,6 +48,7 @@ const electronAPI = {
       candidates?: Routine[];
       subtitle?: string;
       error?: string;
+      errorCode?: SttErrorCode | null;
       transcript?: { finalText: string; interimText: string };
       latencyMs?: number | null;
       elapsedMs?: number;

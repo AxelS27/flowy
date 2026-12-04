@@ -1,6 +1,7 @@
 import { FC, useState, useEffect, useRef } from "react";
 import { IslandSurface } from "./IslandSurface";
 import { Routine, IslandState, IslandTranscript } from "../../types";
+import type { SttErrorCode } from "../../types/stt";
 import { sound } from "../../utils/soundEffects";
 
 // UI dwell times only. Backend actions are never delayed for presentation.
@@ -13,6 +14,8 @@ interface DynamicIslandProps {
   state?: IslandState;
   subtitle?: string;
   externalError?: string;
+  /** Speech error code for the voice-error state; decides "Connection lost" vs a service error. */
+  externalErrorCode?: SttErrorCode | null;
   transcript?: IslandTranscript;
   latencyMs?: number | null;
   elapsedMs?: number;
@@ -38,7 +41,7 @@ const stateDimensions: Record<
   completed: { width: 320, height: 56, borderRadius: 22 },
   failed: { width: 390, height: 148, borderRadius: 24 },
   paused: { width: 420, height: 150, borderRadius: 24 },
-  "voice-error": { width: 420, height: 130, borderRadius: 24 },
+  "voice-error": { width: 420, height: 146, borderRadius: 24 },
 };
 
 // "listening" grows once words arrive, to fit two lines of live transcript and a Stop pill.
@@ -50,6 +53,7 @@ export const DynamicIsland: FC<DynamicIslandProps> = ({
   state: externalState,
   subtitle,
   externalError,
+  externalErrorCode,
   transcript,
   latencyMs,
   elapsedMs,
@@ -259,6 +263,7 @@ export const DynamicIsland: FC<DynamicIslandProps> = ({
       completedSteps={completedSteps}
       skippedSteps={skippedSteps}
       error={externalError || runError}
+      errorCode={externalErrorCode}
       transcript={transcript}
       latencyMs={latencyMs}
       elapsedMs={elapsedMs}

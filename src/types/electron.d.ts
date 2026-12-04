@@ -1,6 +1,6 @@
 import { Routine, RoutineStep } from "./routine";
 import { AiConfigurationStatus, RouteRequest, RouteResult } from "./ai";
-import { SttElectronAPI } from "./stt";
+import { SttElectronAPI, SttErrorCode } from "./stt";
 
 export interface StepProgressData {
   routineId: string;
@@ -60,6 +60,7 @@ export interface ElectronAPI extends SttElectronAPI {
     candidates?: Routine[];
     subtitle?: string;
     error?: string;
+    errorCode?: SttErrorCode | null;
     transcript?: { finalText: string; interimText: string };
     latencyMs?: number | null;
     elapsedMs?: number;
@@ -75,6 +76,7 @@ export interface ElectronAPI extends SttElectronAPI {
       candidates?: Routine[];
       subtitle?: string;
       error?: string;
+      errorCode?: SttErrorCode | null;
       transcript?: { finalText: string; interimText: string };
       latencyMs?: number | null;
       elapsedMs?: number;

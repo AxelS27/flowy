@@ -5,7 +5,11 @@ import type {
   SttStreamUpdate,
   SttTrigger,
 } from "../../types/stt";
-import { StreamingAudioCapture } from "./StreamingAudioCapture";
+import { STT_LIMITS } from "../../types/stt";
+import { MIC_DISCONNECTED_MESSAGE, StreamingAudioCapture } from "./StreamingAudioCapture";
+
+/** Mic audio queued while the session id is unknown: 5 s of 16 kHz PCM16 mono. */
+const MAX_QUEUED_AUDIO_BYTES = 160_000;
 
 export type SttStreamStatus =
   | "idle"
@@ -59,6 +63,7 @@ export function useStreamingSpeech(
   const bufferedRef = useRef<SttStreamUpdate[]>([]);
   const stopRequestedRef = useRef(false);
   const finalTextRef = useRef("");
+  const interimTextRef = useRef("");
   const startTokenRef = useRef(0);
   const startPromiseRef = useRef<Promise<void> | null>(null);
   const stopRef = useRef<{ sessionId: string; promise: Promise<string | null> } | null>(null);
@@ -67,6 +72,7 @@ export function useStreamingSpeech(
 
   const applyUpdate = useCallback((u: SttStreamUpdate) => {
     finalTextRef.current = u.finalText;
+    interimTextRef.current = u.interimText;
     setFinalText(u.finalText);
     setInterimText(u.interimText);
     setLatencyMs(u.latencyMs);
@@ -111,9 +117,11 @@ export function useStreamingSpeech(
     startPendingRef.current = false;
     bufferedRef.current = [];
     stopRequestedRef.current = false;
+    stopRef.current = null;
     captureRef.current?.stop();
     if (sessionId) getSttApi()?.cancelSpeechStream?.(sessionId);
     finalTextRef.current = "";
+    interimTextRef.current = "";
     setFinalText("");
     setInterimText("");
     setLatencyMs(null);
@@ -136,6 +144,7 @@ export function useStreamingSpeech(
 
       const token = ++startTokenRef.current;
       finalTextRef.current = "";
+      interimTextRef.current = "";
       stopRequestedRef.current = false;
       bufferedRef.current = [];
       setFinalText("");
@@ -147,14 +156,72 @@ export function useStreamingSpeech(
       setStatus("connecting");
       startPendingRef.current = true;
 
+      // Start the mic now, alongside the connect, so speech right after the hotkey is kept.
+      // Frames are queued here until the sessionId is known, then flushed in order.
+      // One capture instance per session, so a late stop() of an old session can't touch a new one.
+      const capture = new StreamingAudioCapture();
+      captureRef.current = capture;
+      const queued: ArrayBuffer[] = [];
+      let queuedBytes = 0;
+      let liveSessionId: string | null = null;
+      let micLost = false;
+
+      const failWithMicError = (sessionId: string, message: string) => {
+        sessionIdRef.current = null;
+        capture.stop();
+        api.cancelSpeechStream?.(sessionId);
+        // Keep what was heard (trailing partial included) for "Use this text".
+        const kept = `${finalTextRef.current} ${interimTextRef.current}`
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, STT_LIMITS.MAX_TRANSCRIPT_CHARS);
+        finalTextRef.current = kept;
+        interimTextRef.current = "";
+        setFinalText(kept);
+        setInterimText("");
+        setError(message);
+        setErrorCode(null);
+        setStatus("error");
+      };
+
+      const onFrame = (frame: ArrayBuffer) => {
+        if (liveSessionId !== null) {
+          if (sessionIdRef.current === liveSessionId) api.sendSpeechAudio?.(liveSessionId, frame);
+          return;
+        }
+        queued.push(frame);
+        queuedBytes += frame.byteLength;
+        while (queuedBytes > MAX_QUEUED_AUDIO_BYTES && queued.length > 0) {
+          queuedBytes -= queued.shift()!.byteLength;
+        }
+      };
+
+      const onMicLost = () => {
+        // A stop in progress already has the audio it needs; a stale session is not ours.
+        if (token !== startTokenRef.current || stopRequestedRef.current) return;
+        micLost = true;
+        if (liveSessionId !== null && sessionIdRef.current === liveSessionId) {
+          failWithMicError(liveSessionId, MIC_DISCONNECTED_MESSAGE);
+        }
+        // Otherwise the start is still pending and checks micLost once the sessionId is known.
+      };
+
+      // Never rejects: resolves the start error, or null once capture runs.
+      const captureStarted: Promise<unknown> = capture.start(onFrame, onMicLost).then(
+        () => null,
+        (err: unknown) => err ?? new Error("Gagal memulai mikrofon."),
+      );
+
       let sessionId: string;
       try {
         const res = await api.startSpeechStream({ trigger, routineNames });
         if (token !== startTokenRef.current) {
+          capture.stop();
           if (res.ok) api.cancelSpeechStream?.(res.sessionId);
           return;
         }
         if (!res.ok) {
+          capture.stop();
           startPendingRef.current = false;
           bufferedRef.current = [];
           setError(res.error);
@@ -164,6 +231,7 @@ export function useStreamingSpeech(
         }
         sessionId = res.sessionId;
       } catch (err) {
+        capture.stop();
         if (token !== startTokenRef.current) return;
         startPendingRef.current = false;
         bufferedRef.current = [];
@@ -182,22 +250,29 @@ export function useStreamingSpeech(
       }
 
       // The replayed updates may already have ended the session (error/stopped).
-      if (sessionIdRef.current !== sessionId) return;
+      if (sessionIdRef.current !== sessionId) {
+        capture.stop();
+        return;
+      }
 
-      // One capture instance per session, so a late stop() of an old session can't touch a new one.
-      const capture = new StreamingAudioCapture();
-      captureRef.current = capture;
-      try {
-        await capture.start((frame) => {
-          if (sessionIdRef.current === sessionId) api.sendSpeechAudio?.(sessionId, frame);
-        });
-      } catch (err) {
-        if (token !== startTokenRef.current) return;
-        sessionIdRef.current = null;
-        api.cancelSpeechStream?.(sessionId);
-        setError(err instanceof Error ? err.message : "Gagal memulai mikrofon.");
-        setErrorCode(null);
-        setStatus("error");
+      if (micLost) {
+        failWithMicError(sessionId, MIC_DISCONNECTED_MESSAGE);
+        return;
+      }
+
+      for (const frame of queued) api.sendSpeechAudio(sessionId, frame);
+      queued.length = 0;
+      queuedBytes = 0;
+      liveSessionId = sessionId;
+
+      const captureError = await captureStarted;
+      // Cancelled, replaced, or already ended (error/mic lost) meanwhile: leave it be.
+      if (token !== startTokenRef.current || sessionIdRef.current !== sessionId) return;
+      if (captureError) {
+        failWithMicError(
+          sessionId,
+          captureError instanceof Error ? captureError.message : "Gagal memulai mikrofon.",
+        );
       }
     },
     [applyUpdate],

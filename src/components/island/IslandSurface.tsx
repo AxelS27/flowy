@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertCircle, Check, CheckCircle2, Circle, Loader2, Mic, Pause, SkipForward, Square } from "lucide-react";
 import { IslandState, IslandTranscript, Routine } from "../../types";
+import type { SttErrorCode } from "../../types/stt";
 import { LiveTranscript } from "./LiveTranscript";
 import "./island.css";
 
@@ -16,6 +17,7 @@ interface IslandSurfaceProps {
   completedSteps: number[];
   skippedSteps: Record<number, string>;
   error: string;
+  errorCode?: SttErrorCode | null;
   transcript?: IslandTranscript;
   latencyMs?: number | null;
   elapsedMs?: number;
@@ -31,9 +33,14 @@ interface IslandSurfaceProps {
 }
 
 const WAVE_HEIGHTS = [8, 15, 20, 11, 22, 14, 9];
-// The Island only gets the message text, so connection failures are recognised by wording
-// (backend messages are Indonesian: "Koneksi ... terputus/gagal").
-const CONNECTION_ERROR_PATTERN = /koneksi|terputus|connection|network|offline|timeout|batas waktu|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket/i;
+const CONNECTION_ERROR_CODES: ReadonlySet<SttErrorCode> = new Set(["OFFLINE", "TIMEOUT", "CONNECTION_LOST"]);
+
+/** Short title for the voice-error state; the full message is shown as the caption. */
+function voiceErrorTitleFor(code: SttErrorCode | null | undefined): string {
+  if (code && CONNECTION_ERROR_CODES.has(code)) return "Connection lost";
+  // No code: a local failure (microphone, IPC) rather than the speech service.
+  return code ? "Speech service error" : "Voice input error";
+}
 
 /** "m:ss" elapsed, plus " · 0.3s" latency when known. Empty when there is nothing to show. */
 function formatLiveMeta(elapsedMs?: number, latencyMs?: number | null): string {
@@ -56,6 +63,7 @@ export function IslandSurface({
   completedSteps,
   skippedSteps,
   error,
+  errorCode,
   transcript,
   latencyMs,
   elapsedMs,
@@ -83,7 +91,7 @@ export function IslandSurface({
   const interimText = transcript?.interimText ?? "";
   const hasText = !!(finalText.trim() || interimText.trim());
   const meta = formatLiveMeta(elapsedMs, latencyMs);
-  const voiceErrorTitle = !error || CONNECTION_ERROR_PATTERN.test(error) ? "Connection lost" : error;
+  const voiceErrorTitle = voiceErrorTitleFor(errorCode);
   const wave = (
     <div className="island-wave" aria-hidden="true">
       {WAVE_HEIGHTS.map((height, index) => (
@@ -197,7 +205,8 @@ export function IslandSurface({
                 <div className="island-header">
                   <div className="island-icon island-red"><AlertCircle size={15} /></div>
                   <div className="island-copy">
-                    <p className="island-title" title={error || undefined}>{voiceErrorTitle}</p>
+                    <p className="island-title">{voiceErrorTitle}</p>
+                    {error && <p className="island-caption" title={error}>{error}</p>}
                   </div>
                 </div>
                 <LiveTranscript finalText={finalText} interimText={interimText} mode="follow" lines={2} />
