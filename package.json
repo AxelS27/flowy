@@ -1,6 +1,6 @@
 {
   "name": "flowy-desktop",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Flowy Desktop - Gamified & Playful Voice Automation for Windows",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "test:ai-router": "tsc -p tsconfig.electron.json && node --test tests/ai-router.spec.cjs",
     "test:stt": "tsc -p tsconfig.electron.json && node --test tests/stt*.spec.cjs",
+    "download:stt-model": "node scripts/download-stt-model.cjs",
     "eval:stt": "tsc -p tsconfig.electron.json && node scripts/eval-stt.cjs",
     "test": "npm run build && playwright test",
     "dist:win": "npm run build && electron-builder --win --publish never",
@@ -33,10 +34,18 @@
       ".env",
       "package.json"
     ],
+    "asarUnpack": [
+      "node_modules/sherpa-onnx-*/**",
+      "dist-electron/backend/stt/providers/sherpaOnnxWorker.js"
+    ],
     "extraResources": [
       {
         "from": "dist-electron/native",
         "to": "native"
+      },
+      {
+        "from": "models/sherpa-onnx-streaming-zipformer2-id",
+        "to": "models/sherpa-onnx-streaming-zipformer2-id"
       }
     ],
     "publish": [
@@ -79,6 +88,7 @@
     "lucide-react": "^0.475.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "sherpa-onnx-node": "^2.0.4",
     "tailwind-merge": "^2.6.0",
     "ws": "^8.23.1"
   },

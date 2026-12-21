@@ -1,6 +1,7 @@
 import { FC, KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
-import { Check, Download, ExternalLink, Keyboard, Layers, Loader2, Mic, Monitor, Power, RefreshCw, Square } from "lucide-react";
+import { Check, Cloud, Cpu, Download, ExternalLink, Keyboard, Layers, Loader2, Mic, Monitor, Power, RefreshCw, Sparkles, Square } from "lucide-react";
 import { AppSettingsData, IslandIdleMode, UpdaterStatusData } from "../../types/electron";
+import type { SttConfiguration, SttProviderMode } from "../../types/stt";
 import { sound } from "../../utils/soundEffects";
 import { startMicLevelTest } from "../stt/StreamingAudioCapture";
 
@@ -47,8 +48,25 @@ export const SettingsTab: FC<SettingsTabProps> = ({ settings, onUpdate }) => {
   const [testingMic, setTestingMic] = useState(false);
   const [micLevels, setMicLevels] = useState<number[]>([0, 0, 0, 0, 0, 0, 0]);
   const [micError, setMicError] = useState<string | null>(null);
+  const [sttConfig, setSttConfig] = useState<SttConfiguration | null>(null);
   const stopMicTestRef = useRef<(() => void) | null>(null);
   const selectedMicId = settings.micDeviceId ?? "";
+  const selectedSttMode: SttProviderMode = settings.sttProviderMode ?? "auto";
+
+  const refreshSttConfig = useCallback(async () => {
+    const api = window.electronAPI;
+    if (!api?.getSttConfiguration) return;
+    try {
+      const cfg = await api.getSttConfiguration();
+      setSttConfig(cfg);
+    } catch {
+      // Ignore configuration fetch errors
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshSttConfig();
+  }, [refreshSttConfig, selectedSttMode]);
 
   const refreshMicDevices = useCallback(async () => {
     if (!navigator.mediaDevices?.enumerateDevices) return;
@@ -122,6 +140,12 @@ export const SettingsTab: FC<SettingsTabProps> = ({ settings, onUpdate }) => {
     if (!res.ok && res.error) {
       setFeedback({ type: "error", text: res.error });
     }
+  };
+
+  const handleSttModeChange = async (mode: SttProviderMode) => {
+    sound.playPop(520);
+    await onUpdate({ sttProviderMode: mode });
+    void refreshSttConfig();
   };
 
   const handleHotkeySelect = async (accelerator: string) => {
@@ -378,7 +402,131 @@ export const SettingsTab: FC<SettingsTabProps> = ({ settings, onUpdate }) => {
         )}
       </section>
 
-      {/* 4. Launch at Windows Startup */}
+      {/* 4. Speech-to-Text Engine */}
+      {window.electronAPI && (
+        <section className="rounded-3xl border-2 border-cream-border bg-white p-5 shadow-tactile-card">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-blueberry-light text-blueberry-dark">
+                <Cpu size={20} />
+              </span>
+              <div>
+                <h3 className="text-base font-black text-ink">Speech-to-Text Engine</h3>
+                <p className="text-xs font-semibold text-ink-muted">
+                  Choose between cloud streaming, fully offline local Zipformer2 (Sherpa-ONNX), or automatic fallback.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop(500);
+                void refreshSttConfig();
+              }}
+              title="Refresh STT status"
+              aria-label="Refresh STT status"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border-2 border-cream-border bg-cream text-ink-muted transition hover:border-blueberry-dark/50 hover:text-ink"
+            >
+              <RefreshCw size={14} />
+            </button>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button
+              type="button"
+              onClick={() => void handleSttModeChange("auto")}
+              className={[
+                "flex items-start gap-2.5 rounded-2xl border-2 p-3.5 text-left transition-all",
+                selectedSttMode === "auto"
+                  ? "border-blueberry-dark bg-blueberry-light/70"
+                  : "border-cream-border bg-cream hover:border-blueberry-dark/40",
+              ].join(" ")}
+            >
+              <Sparkles size={17} className="mt-0.5 shrink-0 text-blueberry-dark" />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-black text-ink">Auto (Fallback)</span>
+                  {selectedSttMode === "auto" && <Check size={15} className="text-blueberry-dark shrink-0" />}
+                </div>
+                <p className="mt-1 text-[11px] font-semibold text-ink-muted">
+                  Uses Deepgram online, automatically switches to local Zipformer2 if offline.
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleSttModeChange("sherpa-local")}
+              className={[
+                "flex items-start gap-2.5 rounded-2xl border-2 p-3.5 text-left transition-all",
+                selectedSttMode === "sherpa-local"
+                  ? "border-mint-dark bg-mint-light/70"
+                  : "border-cream-border bg-cream hover:border-mint-dark/40",
+              ].join(" ")}
+            >
+              <Cpu size={17} className="mt-0.5 shrink-0 text-mint-dark" />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-black text-ink">Local Zipformer2</span>
+                  {selectedSttMode === "sherpa-local" && <Check size={15} className="text-mint-dark shrink-0" />}
+                </div>
+                <p className="mt-1 text-[11px] font-semibold text-ink-muted">
+                  100% offline streaming on CPU via Sherpa-ONNX (INT8). No API key needed.
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleSttModeChange("deepgram")}
+              className={[
+                "flex items-start gap-2.5 rounded-2xl border-2 p-3.5 text-left transition-all",
+                selectedSttMode === "deepgram"
+                  ? "border-grape bg-grape-light/70"
+                  : "border-cream-border bg-cream hover:border-grape/40",
+              ].join(" ")}
+            >
+              <Cloud size={17} className="mt-0.5 shrink-0 text-purple-800" />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-black text-ink">Deepgram Cloud</span>
+                  {selectedSttMode === "deepgram" && <Check size={15} className="text-purple-800 shrink-0" />}
+                </div>
+                <p className="mt-1 text-[11px] font-semibold text-ink-muted">
+                  Cloud Nova-3 streaming with keyterm boosting. Requires internet &amp; API key.
+                </p>
+              </div>
+            </button>
+          </div>
+
+          {sttConfig && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-bold">
+              <span
+                className={[
+                  "rounded-full border px-2.5 py-0.5",
+                  sttConfig.localModelConfigured
+                    ? "border-mint-dark/30 bg-mint-light text-mint-dark"
+                    : "border-cream-border bg-cream text-ink-muted",
+                ].join(" ")}
+              >
+                Local Zipformer2: {sttConfig.localModelConfigured ? "Ready" : "Not downloaded"}
+              </span>
+              <span
+                className={[
+                  "rounded-full border px-2.5 py-0.5",
+                  sttConfig.deepgramConfigured
+                    ? "border-blueberry-dark/30 bg-blueberry-light text-blueberry-dark"
+                    : "border-cream-border bg-cream text-ink-muted",
+                ].join(" ")}
+              >
+                Deepgram API: {sttConfig.deepgramConfigured ? "Configured" : "No API key"}
+              </span>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 5. Launch at Windows Startup */}
       <section className="rounded-3xl border-2 border-cream-border bg-white p-5 shadow-tactile-card">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-start gap-3">

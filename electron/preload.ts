@@ -145,6 +145,7 @@ const electronAPI = {
     masterHotkey?: string;
     micDeviceId?: string;
     launchAtStartup?: boolean;
+    sttProviderMode?: string;
   }) => ipcRenderer.invoke("settings:update", patch),
 
   // Listeners

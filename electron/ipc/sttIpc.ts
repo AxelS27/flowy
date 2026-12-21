@@ -3,7 +3,10 @@ import { app, ipcMain, IpcMainInvokeEvent, WebContents } from "electron";
 import { SttStreamManager, SttStreamStartResponse, SttStreamStopResponse } from "../backend/stt/sttStreamManager";
 import { SttSessionLogger } from "../backend/stt/sessionLogger";
 import { DeepgramStreamingProvider } from "../backend/stt/providers/deepgramStreaming";
+import { SherpaOnnxStreamingProvider } from "../backend/stt/providers/sherpaOnnxStreaming";
+import { FallbackSttProvider } from "../backend/stt/providers/fallbackProvider";
 import type { SttTrigger } from "../backend/stt/streamTypes";
+import { loadSettings } from "../settings";
 
 export interface RegisterSttIpcOptions {
   isTrustedSender?: (sender: WebContents) => boolean;
@@ -46,8 +49,24 @@ function isEventAuthorized(
 }
 
 export function registerSttIpc(options: RegisterSttIpcOptions = {}): void {
+  const deepgramProvider = new DeepgramStreamingProvider();
+  const localProvider = new SherpaOnnxStreamingProvider({
+    searchDirs: [
+      path.join(app.getPath("userData"), "models"),
+      path.join(process.resourcesPath, "models"),
+    ],
+  });
+  const provider = new FallbackSttProvider({
+    primary: deepgramProvider,
+    fallback: localProvider,
+    getMode: () => loadSettings().sttProviderMode,
+    onFallback: (reason) => {
+      console.warn(`[Flowy STT] Falling back to local Sherpa-ONNX Zipformer2 (${reason})`);
+    },
+  });
+
   const streams = new SttStreamManager({
-    provider: new DeepgramStreamingProvider(),
+    provider,
     logger: new SttSessionLogger(path.join(app.getPath("userData"), "stt-sessions.jsonl"), {
       includeTranscript: process.env.FLOWY_STT_LOG_TRANSCRIPTS === "1",
     }),
@@ -69,7 +88,15 @@ export function registerSttIpc(options: RegisterSttIpcOptions = {}): void {
         maxSessionMs: 0,
       };
     }
-    return streams.getConfiguration();
+    const base = streams.getConfiguration();
+    const localModel = localProvider.getModelFiles();
+    return {
+      ...base,
+      mode: provider.getModeValue(),
+      deepgramConfigured: deepgramProvider.isConfigured(),
+      localModelConfigured: localProvider.isConfigured(),
+      localModelDir: localModel?.dir,
+    };
   });
 
   ipcMain.handle(
@@ -134,5 +161,6 @@ export function registerSttIpc(options: RegisterSttIpcOptions = {}): void {
 
   app.once("before-quit", () => {
     streams.cancelAll();
+    localProvider.dispose();
   });
 }

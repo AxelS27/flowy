@@ -1,0 +1,25 @@
+provider,condition,clip,keyterms,reference,hypothesis,wer,substitutions,deletions,insertions,refWords,partialLatencyMedianMs,partialLatencyP95Ms,finalLatencyMedianMs,audioSec,wallSec,rtf
+deepgram,clean,clip01,off,tolong nyalakan mode belajar sekarang,Tolong nyalakan mode belajar sekarang.,0,0,0,0,5,330,395,453,3.69,3.89,1.055
+deepgram,clean,clip02,off,waktunya mulai kerja hari ini,Waktunya mulai kerja hari ini.,0,0,0,0,5,365,411,326,4.18,4.38,1.047
+deepgram,clean,clip03,off,buka mode santai buat nonton malam ini,Buka mode santai buat nonton malam ini.,0,0,0,0,7,265,270,299,6.17,6.36,1.032
+deepgram,clean,clip04,off,buka spotify sama visual studio code,Buka Spotify sama Visual Studio Code.,0,0,0,0,6,234,250,293,5.65,5.83,1.031
+deepgram,clean,clip05,off,nyalain gaming mode buka discord sama steam,Nyalain gaming mode buka Discord sama Steam.,0,0,0,0,7,226,251,339,6.17,6.32,1.025
+deepgram,clean,clip06,off,tolong jalankan work mode dan buka github,Tolong jalankan work mode dan buka GitHub.,0,0,0,0,7,271,361,319,5.59,5.79,1.037
+deepgram,clean,clip07,off,buka zoom untuk rapat online sekarang,Buka Zoom untuk rapat online sekarang.,0,0,0,0,6,316,380,346,5.18,5.36,1.034
+deepgram,clean,clip08,off,aktifkan mode rapat dan matikan mikrofon,Aktifkan mode rapat dan matikan mikrofon.,0,0,0,0,6,219,263,283,5.35,5.55,1.037
+deepgram,clean,clip09,off,atur volume speaker jadi setengah lalu buka youtube,Atur volume speaker jadi setengah lalu buka YouTube.,0,0,0,0,8,319,344,362,5.18,5.36,1.034
+deepgram,clean,clip10,off,waktunya mabar buka game sama discord,Waktunya mabar buka game sama Discord.,0,0,0,0,6,319,362,274,5.18,5.37,1.036
+deepgram,clean,clip11,off,kunci layar komputer sekarang,Kunci layar komputer sekarang.,0,0,0,0,4,206,211,242,4.52,4.71,1.042
+deepgram,clean,clip12,off,buka spreadsheet tugas kuliah di browser,Buka spreadsheet tugas kuliah di browser.,0,0,0,0,6,225,235,251,4.91,5.13,1.046
+deepgram,noise,clip01,off,tolong nyalakan mode belajar sekarang,Nyalakan mode belajar sekarang,0.2,0,1,0,5,207,208,282,6.42,6.61,1.029
+deepgram,noise,clip02,off,waktunya mulai kerja hari ini,Waktunya mulai kerja hari ini.,0,0,0,0,5,288,349,301,4.18,4.39,1.05
+deepgram,noise,clip03,off,buka mode santai buat nonton malam ini,Buka mode satu buat nonton malam ini,0.1429,1,0,0,7,243,273,1107,5.91,6.14,1.039
+deepgram,noise,clip04,off,buka spotify sama visual studio code,Buka Spotify sama Visual Studio code.,0,0,0,0,6,271,289,778,5.57,5.76,1.035
+deepgram,noise,clip05,off,nyalain gaming mode buka discord sama steam,Nyalain gaming mode buka discord sama,0.1429,0,1,0,7,300,329,454,6.27,6.46,1.03
+deepgram,noise,clip06,off,tolong jalankan work mode dan buka github,Tolong jalankan work mode dan buka GitHub.,0,0,0,0,7,271,356,387,4.61,4.9,1.063
+deepgram,noise,clip07,off,buka zoom untuk rapat online sekarang,Buka Zoom untuk rapat online sekarang.,0,0,0,0,6,289,333,313,4.48,4.7,1.049
+deepgram,noise,clip08,off,aktifkan mode rapat dan matikan mikrofon,Aktif mode rapat dan matikan microphone.,0.3333,2,0,0,6,301,302,1128,6.85,7.1,1.036
+deepgram,noise,clip09,off,atur volume speaker jadi setengah lalu buka youtube,Atur volume speaker jadi setengah lalu buka YouTube.,0,0,0,0,8,258,260,707,5.03,5.21,1.035
+deepgram,noise,clip10,off,waktunya mabar buka game sama discord,"Waktunya mabar, buka game sama Discord.",0,0,0,0,6,260,313,311,4.86,5.08,1.044
+deepgram,noise,clip11,off,kunci layar komputer sekarang,Kunci layar komputer sekarang.,0,0,0,0,4,378,470,290,3.39,3.59,1.057
+deepgram,noise,clip12,off,buka spreadsheet tugas kuliah di browser,Buka spreadsheet tugas kuliah di browser.,0,0,0,0,6,354,554,290,3.86,4.05,1.05

@@ -13,6 +13,9 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 # Dependencies
 node_modules/
 
+# Local downloaded ASR models (fetched via npm run download:stt-model)
+models/
+
 # Production build outputs
 dist/
 dist-electron/

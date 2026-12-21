@@ -1,6 +1,8 @@
 import { app } from "electron";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import type { SttProviderMode } from "./backend/stt/types";
+import { parseSttProviderMode } from "./backend/stt/providers/fallbackProvider";
 
 export type IslandIdleMode = "always-on-top" | "desktop-only";
 
@@ -9,6 +11,7 @@ export interface AppSettings {
   masterHotkey: string;
   micDeviceId: string;
   launchAtStartup: boolean;
+  sttProviderMode: SttProviderMode;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -16,7 +19,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   masterHotkey: "CommandOrControl+Space",
   micDeviceId: "",
   launchAtStartup: true,
+  sttProviderMode: "auto",
 };
+
+function defaultSttProviderMode(): SttProviderMode {
+  return parseSttProviderMode(process.env.FLOWY_STT_PROVIDER, DEFAULT_SETTINGS.sttProviderMode);
+}
 
 function settingsPath(): string {
   return path.join(app.getPath("userData"), "flowy-settings.json");
@@ -26,6 +34,7 @@ let cachedSettings: AppSettings | null = null;
 
 export function loadSettings(): AppSettings {
   if (cachedSettings) return cachedSettings;
+  const fallbackSttMode = defaultSttProviderMode();
   try {
     const file = settingsPath();
     if (existsSync(file)) {
@@ -43,13 +52,14 @@ export function loadSettings(): AppSettings {
           typeof parsed.launchAtStartup === "boolean"
             ? parsed.launchAtStartup
             : DEFAULT_SETTINGS.launchAtStartup,
+        sttProviderMode: parseSttProviderMode(parsed.sttProviderMode, fallbackSttMode),
       };
       return cachedSettings;
     }
   } catch {
     // Fallback to defaults if file is malformed
   }
-  cachedSettings = { ...DEFAULT_SETTINGS };
+  cachedSettings = { ...DEFAULT_SETTINGS, sttProviderMode: fallbackSttMode };
   return cachedSettings;
 }
 
@@ -63,6 +73,7 @@ export function saveSettings(next: AppSettings): AppSettings {
       typeof next.launchAtStartup === "boolean"
         ? next.launchAtStartup
         : DEFAULT_SETTINGS.launchAtStartup,
+    sttProviderMode: parseSttProviderMode(next.sttProviderMode, DEFAULT_SETTINGS.sttProviderMode),
   };
   try {
     writeFileSync(settingsPath(), JSON.stringify(cachedSettings, null, 2), "utf8");

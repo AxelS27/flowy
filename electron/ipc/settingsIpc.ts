@@ -1,6 +1,7 @@
 import { ipcMain } from "electron";
 import { registerMasterHotkey } from "../hotkey";
 import { applyLaunchAtStartup, AppSettings, loadSettings, saveSettings } from "../settings";
+import { parseSttProviderMode } from "../backend/stt/providers/fallbackProvider";
 import { applyIslandIdleMode } from "../windows/islandWindow";
 import { isTrustedSender } from "./trust";
 
@@ -35,6 +36,7 @@ export function registerSettingsIpc(): void {
         typeof input.launchAtStartup === "boolean"
           ? input.launchAtStartup
           : current.launchAtStartup,
+      sttProviderMode: parseSttProviderMode(input.sttProviderMode, current.sttProviderMode),
     };
 
     if (next.masterHotkey !== current.masterHotkey) {

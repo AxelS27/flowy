@@ -20,8 +20,14 @@ export type SttErrorCode =
   | "CONNECTION_LOST"
   | "PROVIDER_ERROR";
 
+export type SttProviderMode = "auto" | "deepgram" | "sherpa-local";
+
 export interface SttConfiguration {
   configured: boolean;
   provider: string;
   maxSessionMs: number;
+  mode?: SttProviderMode;
+  deepgramConfigured?: boolean;
+  localModelConfigured?: boolean;
+  localModelDir?: string;
 }

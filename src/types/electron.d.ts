@@ -1,6 +1,6 @@
 import { Routine, RoutineStep } from "./routine";
 import { AiConfigurationStatus, RouteRequest, RouteResult } from "./ai";
-import { SttElectronAPI, SttErrorCode } from "./stt";
+import { SttElectronAPI, SttErrorCode, SttProviderMode } from "./stt";
 
 export interface StepProgressData {
   routineId: string;
@@ -27,6 +27,7 @@ export interface AppSettingsData {
   masterHotkey: string;
   micDeviceId?: string;
   launchAtStartup?: boolean;
+  sttProviderMode?: SttProviderMode;
 }
 
 export interface UpdaterStatusData {

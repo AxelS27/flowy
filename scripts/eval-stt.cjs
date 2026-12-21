@@ -34,6 +34,24 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+function loadLocalEnv() {
+  const envPath = path.resolve(__dirname, '..', '.env');
+  if (!fs.existsSync(envPath)) return;
+  for (const rawLine of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    let val = line.slice(eq + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    if (key && !process.env[key]) process.env[key] = val;
+  }
+}
+loadLocalEnv();
+
 const STT = '../dist-electron/backend/stt/';
 const FRAME_BYTES = 3200;
 const FRAME_MS = 100;
@@ -41,7 +59,7 @@ const SKIP_HINT = 'convert with ffmpeg -i in -ac 1 -ar 16000 -sample_fmt s16 out
 const DEFAULT_OUT = 'eval-stt-results.csv';
 const DRY_DEFAULT_OUT = 'eval-stt-DRY-RUN.csv';
 const COLUMNS = [
-  'condition', 'clip', 'keyterms', 'reference', 'hypothesis', 'wer',
+  'provider', 'condition', 'clip', 'keyterms', 'reference', 'hypothesis', 'wer',
   'substitutions', 'deletions', 'insertions', 'refWords',
   'partialLatencyMedianMs', 'partialLatencyP95Ms', 'finalLatencyMedianMs',
   'audioSec', 'wallSec', 'rtf',
@@ -49,8 +67,10 @@ const COLUMNS = [
 
 function usage() {
   return [
-    'Usage: npm run eval:stt -- --data <dir> [--keyterms on|off] [--keyterm-file <txt>] [--out <csv>] [--dry-run]',
+    'Usage: npm run eval:stt -- --data <dir> [--provider deepgram|sherpa-local|auto] [--model-dir <dir>] [--keyterms on|off] [--keyterm-file <txt>] [--out <csv>] [--dry-run]',
     '  --data <dir>          <dir>/<condition>/<clip>.wav + <clip>.txt',
+    '  --provider <mode>     deepgram (default), sherpa-local (offline Zipformer2), or auto',
+    '  --model-dir <dir>     optional Sherpa-ONNX model directory (overrides auto-detect)',
     '  --keyterms on|off     default on; off sends no key terms (built-ins included)',
     '  --keyterm-file <txt>  one key term (e.g. routine name) per line',
     `  --out <csv>           default ${DEFAULT_OUT}`,
@@ -61,17 +81,22 @@ function usage() {
 }
 
 function parseArgs(argv) {
-  const o = { keyterms: 'on', dryRun: false };
+  const o = { provider: 'deepgram', keyterms: 'on', dryRun: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => argv[++i];
     if (a === '--data') o.data = val();
+    else if (a === '--provider') o.provider = val();
+    else if (a === '--model-dir') o.modelDir = val();
     else if (a === '--keyterms') o.keyterms = val();
     else if (a === '--keyterm-file') o.keytermFile = val();
     else if (a === '--out') o.out = val();
     else if (a === '--dry-run') o.dryRun = true;
     else if (a === '--help' || a === '-h') o.help = true;
     else throw new Error(`unknown argument ${a}`);
+  }
+  if (!['deepgram', 'sherpa-local', 'auto'].includes(o.provider)) {
+    throw new Error('--provider must be deepgram, sherpa-local, or auto');
   }
   if (o.keyterms !== 'on' && o.keyterms !== 'off') throw new Error('--keyterms must be on or off');
   return o;
@@ -179,14 +204,35 @@ async function main() {
 
   const { SttStreamManager } = require(STT + 'sttStreamManager.js');
   const { DeepgramStreamingProvider } = require(STT + 'providers/deepgramStreaming.js');
+  const { SherpaOnnxStreamingProvider } = require(STT + 'providers/sherpaOnnxStreaming.js');
+  const { FallbackSttProvider } = require(STT + 'providers/fallbackProvider.js');
   const { computeWer } = require(STT + 'wer.js');
 
   let currentReference = '';
-  const baseProvider = opts.dryRun
-    ? makeFakeProvider(() => currentReference)
-    : new DeepgramStreamingProvider();
+  let localProvider = null;
+  let baseProvider;
+  if (opts.dryRun) {
+    baseProvider = makeFakeProvider(() => currentReference);
+  } else if (opts.provider === 'sherpa-local') {
+    localProvider = new SherpaOnnxStreamingProvider({ modelDir: opts.modelDir });
+    baseProvider = localProvider;
+  } else if (opts.provider === 'auto') {
+    localProvider = new SherpaOnnxStreamingProvider({ modelDir: opts.modelDir });
+    baseProvider = new FallbackSttProvider({
+      primary: new DeepgramStreamingProvider(),
+      fallback: localProvider,
+      getMode: () => 'auto',
+    });
+  } else {
+    baseProvider = new DeepgramStreamingProvider();
+  }
+
   if (!baseProvider.isConfigured()) {
-    console.error('Set FLOWY_DEEPGRAM_API_KEY before running this script (or use --dry-run for a labelled self-test).');
+    if (opts.provider === 'sherpa-local') {
+      console.error('Local Zipformer2 model not found. Run `npm run download:stt-model` or pass --model-dir <dir>.');
+    } else {
+      console.error('Set FLOWY_DEEPGRAM_API_KEY before running this script (or use --provider sherpa-local / --dry-run).');
+    }
     return 1;
   }
   if (!opts.data) { console.error(usage()); return 1; }
@@ -225,6 +271,12 @@ async function main() {
   const manager = new SttStreamManager({ provider, logger });
   
   if (opts.dryRun) console.log('*** DRY RUN: fake provider, NOT real recognition results. Do not report these numbers. ***');
+  if (localProvider && opts.provider === 'sherpa-local') {
+    process.stdout.write('Warming up local Sherpa-ONNX Zipformer2 model ... ');
+    const tWarm = Date.now();
+    await localProvider.warmup();
+    console.log(`ready (${Date.now() - tWarm} ms)`);
+  }
 
   const conditions = fs.readdirSync(dataDir, { withFileTypes: true })
     .filter((d) => d.isDirectory()).map((d) => d.name).sort();
@@ -258,6 +310,7 @@ async function main() {
       const finals = captured ? captured.finalLatencyMs : [];
       const audioSec = wav.pcm.length / 32000;
       const row = {
+        provider: baseProvider.name,
         condition, clip, keyterms: opts.keyterms, reference,
         hypothesis: opts.dryRun ? `[DRY RUN] ${hypothesis}` : hypothesis,
         wer: fmt(w.wer, 4), substitutions: w.substitutions, deletions: w.deletions,
@@ -282,7 +335,8 @@ async function main() {
   }
 
   fs.writeFileSync(path.resolve(out), rows.join('\n') + '\n', 'utf8');
-  console.log(`\n${opts.dryRun ? 'DRY RUN ' : ''}summary (keyterms ${opts.keyterms}); csv: ${path.resolve(out)}`);
+  if (localProvider) localProvider.dispose();
+  console.log(`\n${opts.dryRun ? 'DRY RUN ' : ''}summary (provider=${baseProvider.name}, keyterms=${opts.keyterms}); csv: ${path.resolve(out)}`);
   for (const [condition, s] of stats) {
     const mean = s.wers.reduce((a, b) => a + b, 0) / s.wers.length;
     const pooled = s.refWords ? s.errors / s.refWords : 0;
